@@ -7,9 +7,12 @@
 //! \brief functions that control Chemistry tasks stored in tasklists in
 //! MeshBlockPack
 
+#include <cstdlib>
+#include <iostream>
 #include <map>
 #include <memory>
 #include <string>
+#include <type_traits>
 
 #include "chemistry/chemistry.hpp"
 #include "eos/eos.hpp"
@@ -109,6 +112,14 @@ TaskStatus Chemistry::UpdateChemistryTask(Driver* d, int stage) {
       UpdateChemistryWithSolver<
           GOW17Network, Radiation::ConstantRadiationFunc<GOW17Network>>();
     }
+  } else if (network == "NCR") {
+    if (pchem_rad.integrator == "six_ray") {
+      UpdateChemistryWithSolver<
+          NCRNetwork, Radiation::ShieldedRadiationFunc<NCRNetwork>>();
+    } else {
+      UpdateChemistryWithSolver<
+          NCRNetwork, Radiation::ConstantRadiationFunc<NCRNetwork>>();
+    }
   }
 
   return TaskStatus::complete;
@@ -125,7 +136,15 @@ void Chemistry::UpdateChemistryWithSolver() {
     UpdateChemistry<ode_solvers::KokkosBDF, Network_t, RadFunc_t>();
 #endif
   } else if (ode_solver == "semi_implicit") {
-    UpdateChemistry<ode_solvers::SemiImplicit, Network_t, RadFunc_t>();
+    // The NCR network doesn't provide the semi-implicit solver's interface yet
+    if constexpr (std::is_same_v<Network_t, NCRNetwork>) {
+      std::cerr << "### FATAL ERROR: ode_solver = semi_implicit is not supported by "
+                   "the NCR network."
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    } else {
+      UpdateChemistry<ode_solvers::SemiImplicit, Network_t, RadFunc_t>();
+    }
   }
 }
 
