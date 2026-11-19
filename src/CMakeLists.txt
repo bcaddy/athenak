@@ -144,6 +144,7 @@ add_executable(
         pgen/chemistry/GOW17_uniform.cpp
         pgen/chemistry/PDR_moving.cpp
         pgen/chemistry/GOW17_decaying_turbulence.cpp
+        pgen/chemistry/NCR_equilibrium.cpp
         pgen/tests/jeans_wave.cpp
         pgen/tests/binary_gravity.cpp
         pgen/tests/be_collapse.cpp

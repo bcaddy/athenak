@@ -35,6 +35,8 @@ struct H2Settings {
  *   - `y` and `f` RegisterArray variables to hold the current state and the
  *     result of evaluating the equations respectively.
  *   - An `evaluate_function` method that computes `f` from `y`
+ *   - `PreSolve` and `PostSolve` hooks, run once the state is loaded and
+ *     before it is written back respectively; empty if not needed
  * For the semi-implicit solver they also need an `UpdateOrder`, and
  * `SetupNextStep`, `CDRates` and `Edot` methods; see semi_implicit.hpp.
  */
@@ -116,6 +118,8 @@ class H2Network {
   static constexpr Real k_cr = 3.0 * xi_cr;
 
   // ----- Member Functions -----
+  /// The settings type, as returned by GetSettings
+  using Settings = H2Settings;
   /*!
    * \brief Get the settings for the H2 network from the input file
    *
@@ -284,6 +288,11 @@ class H2Network {
       f(i) = rates.creation(i) - y_in(i) * rates.destruction(i);
     }
   }
+
+  /// Hooks run by UpdateChemistry once the state is loaded and before it is
+  /// written back. Nothing to do for this network
+  KOKKOS_FUNCTION void PreSolve() {}
+  KOKKOS_FUNCTION void PostSolve() {}
 
   template <class vec_type, class mat_type>
   KOKKOS_FUNCTION void evaluate_jacobian(const Real t, const Real dt,
