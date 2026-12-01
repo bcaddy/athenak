@@ -23,6 +23,10 @@ struct GOW17Settings {
   bool isothermal;
   /// The temperature to use for an isothermal EOS
   Real isothermal_temperature;
+  /// If true, turn off heating and cooling, i.e. Edot() returns 0. Unlike
+  /// isothermal, the reaction rates still use the temperature from the internal
+  /// energy
+  bool is_Edot_zero;
   /// Dust metallicity
   Real zd;
   /// He abundance per H
@@ -96,6 +100,7 @@ class GOW17Network {
         units_time_cgs(units_time_cgs),
         units_energy_density_cgs(units_energy_density_cgs),
         isothermal(settings.isothermal),
+        is_Edot_zero(settings.is_Edot_zero),
         zd(settings.zd),
         xHe(settings.xHe),
         xC(settings.xC),
@@ -122,6 +127,8 @@ class GOW17Network {
 
   /// If the network is using an isothermal equation of state
   const bool isothermal;
+  /// If heating and cooling are turned off, i.e. Edot() returns 0
+  const bool is_Edot_zero;
 
   // ----- Views to store ODE state -----
   // The current state
@@ -264,6 +271,9 @@ class GOW17Network {
       output.isothermal_temperature =
           Kokkos::Experimental::signaling_NaN_v<Real>;
     }
+    // Turn off heating and cooling, as Athena++'s is_Edot_zero
+    output.is_Edot_zero =
+        pin->GetOrAddBoolean("chemistry", "is_Edot_zero", false);
 
     Real inf = Kokkos::Experimental::infinity_v<Real>;
     output.temperature_min_rates =
@@ -430,7 +440,7 @@ class GOW17Network {
   template <class vec_type>
   KOKKOS_FUNCTION Real Edot(const vec_type& y_in,
                             const GhostSpecies& ghosts) const {
-    if (isothermal) {
+    if (isothermal || is_Edot_zero) {
       return 0.0;
     }
 
