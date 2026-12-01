@@ -179,6 +179,11 @@ struct OutputMeshBlockInfo {
 };
 
 //----------------------------------------------------------------------------------------
+//! \enum HistoryOperation
+//  \brief how a history variable is combined over MPI ranks
+
+enum class HistoryOperation {sum, max, min};
+
 //! \struct HistoryData
 //  \brief  container for history data for different physics modules
 
@@ -187,9 +192,12 @@ struct HistoryData {
   PhysicsModule physics;
   std::string label[NHISTORY_VARIABLES];
   Real hdata[NHISTORY_VARIABLES];
+  HistoryOperation op[NHISTORY_VARIABLES];  // sum unless a Load function sets it
   bool header_written;
   // constructor
-  explicit HistoryData(PhysicsModule name) : physics(name), header_written(false) {}
+  explicit HistoryData(PhysicsModule name) : physics(name), header_written(false) {
+    for (int n=0; n<NHISTORY_VARIABLES; ++n) {op[n] = HistoryOperation::sum;}
+  }
 };
 
 //----------------------------------------------------------------------------------------

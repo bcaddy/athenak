@@ -81,6 +81,8 @@ dt        = 10.0      # output interval
 user_hist_only = false # set to true to output only the user-defined history function
 ```
 
+Each history variable is computed on every MPI rank and then combined over ranks. By default the values are summed. A history function (built-in or user-defined) can instead take the maximum or minimum over ranks by setting `pdata->op[n] = HistoryOperation::max` or `HistoryOperation::min` for variable `n`, for example to track the maximum density or the minimum lapse.
+
 History files are human-readable text files with columns separated by whitespace and comments marked with `#` as in Python and other scripting languages. Consequently, these files can be readily imported into numpy, gnuplot, etc. By default, outputs are written with six digits. This can be modified by setting the `data_format` option. For example,
 ```
 <output2>
