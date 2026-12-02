@@ -382,29 +382,22 @@ void HistoryOutput::LoadMHDHistoryData(HistoryData *pdata, Mesh *pm) {
 void HistoryOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   for (auto &data : hist_data) {
     // first, combine each variable over all MPI ranks with its operation (sum, max or
-    // min). The variables with the same operation are reduced together
+    // min)
 #if MPI_PARALLEL_ENABLED
-    const HistoryOperation ops[3] = {HistoryOperation::sum, HistoryOperation::max,
-                                     HistoryOperation::min};
-    const MPI_Op mpi_ops[3] = {MPI_SUM, MPI_MAX, MPI_MIN};
-    for (int o=0; o<3; ++o) {
-      Real buf[NHISTORY_VARIABLES];
-      int idx[NHISTORY_VARIABLES];
-      int nvar = 0;
-      for (int n=0; n<data.nhist; ++n) {
-        if (data.op[n] == ops[o]) {
-          idx[nvar] = n;
-          buf[nvar++] = data.hdata[n];
-        }
+    for (int n=0; n<data.nhist; ++n) {
+      MPI_Op op = MPI_SUM;
+      switch (data.op[n]) {
+        case HistoryOperation::sum: op = MPI_SUM; break;
+        case HistoryOperation::max: op = MPI_MAX; break;
+        case HistoryOperation::min: op = MPI_MIN; break;
       }
-      if (nvar == 0) continue;
       if (global_variable::my_rank == 0) {
-        MPI_Reduce(MPI_IN_PLACE, buf, nvar, MPI_ATHENA_REAL, mpi_ops[o], 0,
+        MPI_Reduce(MPI_IN_PLACE, &(data.hdata[n]), 1, MPI_ATHENA_REAL, op, 0,
                    MPI_COMM_WORLD);
       } else {
-        MPI_Reduce(buf, buf, nvar, MPI_ATHENA_REAL, mpi_ops[o], 0, MPI_COMM_WORLD);
+        MPI_Reduce(&(data.hdata[n]), &(data.hdata[n]), 1, MPI_ATHENA_REAL, op, 0,
+                   MPI_COMM_WORLD);
       }
-      for (int v=0; v<nvar; ++v) {data.hdata[idx[v]] = buf[v];}
     }
 #endif
 
