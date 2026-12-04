@@ -128,6 +128,33 @@ def make(threads: int = os.cpu_count(), **kwargs) -> bool:
     return True
 
 
+def kokkos_kernels_enabled() -> bool:
+    """
+    Checks the generated config.hpp of the test build to see if AthenaK was built with
+    Kokkos Kernels (-D Athena_ENABLE_KOKKOS_KERNELS=ON).
+
+    Returns:
+        bool: True if the build includes Kokkos Kernels, False otherwise.
+    """
+    config_path = os.path.join(os.path.dirname(__file__), "..", "build", "config.hpp")
+    with open(config_path) as config_file:
+        return "#define KOKKOS_KERNELS_ENABLED 1" in config_file.read()
+
+
+def skip_if_no_kokkos_kernels(ode_solver: str = "kokkos_BDF") -> None:
+    """
+    Skips the current test if it uses the kokkos_BDF ODE solver and AthenaK was built
+    without Kokkos Kernels.
+
+    Args:
+        ode_solver (str): The ODE solver the test uses.
+    """
+    if ode_solver == "kokkos_BDF" and not kokkos_kernels_enabled():
+        pytest.skip(
+            "kokkos_BDF requires building with -D Athena_ENABLE_KOKKOS_KERNELS=ON"
+        )
+
+
 def run(inputfile: str, flags=None, **kwargs) -> bool:
     """
     Executes a test case using the AthenaK binary.

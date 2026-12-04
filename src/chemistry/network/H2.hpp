@@ -10,8 +10,6 @@
 
 #include <utility>
 
-#include <Kokkos_ArithTraits.hpp>
-
 #include "athena.hpp"
 #include "chemistry/chemistry_utils.hpp"
 #include "chemistry/thermo/thermo.hpp"

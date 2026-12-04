@@ -58,6 +58,10 @@ You can also build the code with any new, custom problem generator file you add 
 
 Use the `-D Athena_ENABLE_MPI=ON` option.
 
+#### To build with Kokkos Kernels
+
+Use the `-D Athena_ENABLE_KOKKOS_KERNELS=ON` option. [Kokkos Kernels](https://github.com/kokkos/kokkos-kernels) is only needed for the `kokkos_BDF` ODE solver used by the chemistry module, so it is off by default. When enabled, `cmake` downloads a pinned version of Kokkos Kernels. To build against a local checkout instead, also add `-D KokkosKernels_PATH=/path/to/your/kokkos-kernels`.
+
 #### To build with specific compiler options
 
 Additional compiler options can be included using `-D CMAKE_CXX_FLAGS="options"`.  For example

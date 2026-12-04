@@ -120,8 +120,10 @@ void Chemistry::UpdateChemistryWithSolver() {
 
   if (ode_solver == "forward_euler") {
     UpdateChemistry<ode_solvers::ForwardEuler, Network_t, RadFunc_t>();
+#if KOKKOS_KERNELS_ENABLED
   } else if (ode_solver == "kokkos_BDF") {
     UpdateChemistry<ode_solvers::KokkosBDF, Network_t, RadFunc_t>();
+#endif
   } else if (ode_solver == "semi_implicit") {
     UpdateChemistry<ode_solvers::SemiImplicit, Network_t, RadFunc_t>();
   }

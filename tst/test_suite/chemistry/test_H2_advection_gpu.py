@@ -82,6 +82,7 @@ def run_h2_advection(ode_solver, mpi=False):
     """Run the H2 advecting Gaussian state test and compare to the analytic results as
     well as running a convergence test. Parameterized over the different ODE solvers. This
     function is called by both the CPU and GPU tests."""
+    testutils.skip_if_no_kokkos_kernels(ode_solver)
 
     input_file = "inputs/H2_advection_test.athinput"
     resolutions = np.array([32, 64, 128, 256])
@@ -192,6 +193,7 @@ def run_h2_advection_amr(ode_solver, mpi=False):
     """Run the H2 advecting Gaussian state test with AMR and compare to the
     analytic results. Parameterized over the different ODE solvers. This
     function is called by both the CPU and GPU tests."""
+    testutils.skip_if_no_kokkos_kernels(ode_solver)
 
     input_file = "inputs/H2_advection_amr_test.athinput"
     n_cycle_fiducial = 1118

@@ -91,6 +91,7 @@ def run_h2_uniform(ode_solver, mpi=False):
     """Run the H2 uniform state test and compare to the analytic results.
     Parameterized over the different ODE solvers. This function is called by both the CPU
     and GPU tests."""
+    testutils.skip_if_no_kokkos_kernels(ode_solver)
     RUN = testutils.mpi_run if mpi else testutils.run
     try:
         results = RUN(input_file, [f"chemistry/ode_solver={ode_solver}"])
