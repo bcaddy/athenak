@@ -52,6 +52,7 @@ def run_gow17_uniform_big_step(ode_solver, mpi=False):
     """Run the GOW17 uniform state test and compare to the known good results from
     AthenaK. Parameterized over the different ODE solvers that work for this network. This
     function is called by both the CPU and GPU tests."""
+    testutils.skip_if_no_kokkos_kernels(ode_solver)
     if mpi:
         RUN = testutils.mpi_run
         fiducial_size = 12
@@ -109,6 +110,7 @@ def run_gow17_uniform_big_step(ode_solver, mpi=False):
 def run_gow17_uniform_time_series(ode_solver):
     """Run the GOW17 uniform state test and run a regression test on the time series
     results."""
+    testutils.skip_if_no_kokkos_kernels(ode_solver)
     try:
         cli_args = [
             f"chemistry/ode_solver={ode_solver}",
@@ -173,6 +175,7 @@ def run_gow17_uniform_time_series(ode_solver):
 def run_gow17_cfl_dependence(ode_solver, mpi=False):
     """Run the GOW17 uniform state test and check if the results depend on the CFL
     number"""
+    testutils.skip_if_no_kokkos_kernels(ode_solver)
     if mpi:
         RUN = testutils.mpi_run
         fiducial_size = 12
@@ -244,6 +247,7 @@ def run_pdr_regression(
     the number of MPI ranks, which can't exceed the number of MeshBlocks; the default
     is testutils.mpi_run's. cli_args are extra input file overrides and rtol is the
     relative tolerance of the comparison."""
+    testutils.skip_if_no_kokkos_kernels()
     RUN = testutils.mpi_run if mpi else testutils.run
     run_kwargs = {"threads": mpi_ranks} if mpi and mpi_ranks is not None else {}
 
@@ -305,6 +309,7 @@ def run_decaying_turbulence_regression(mpi=False):
     results from AthenaK in test_suite/chemistry/data/gow17_decaying_turbulence.npz.
     The mesh has to match too, so the same MeshBlocks must have been refined. With MPI
     it uses 8 ranks, one per root MeshBlock."""
+    testutils.skip_if_no_kokkos_kernels()
     RUN = testutils.mpi_run if mpi else testutils.run
     run_kwargs = {"threads": 8} if mpi else {}
 

@@ -55,7 +55,14 @@ Chemistry::Chemistry(MeshBlockPack* ppack, ParameterInput* pin)
   if (ode_solver == "forward_euler") {
     ode_solvers::ForwardEuler<H2Network>::GetSettings(pin, "chemistry");
   } else if (ode_solver == "kokkos_BDF") {
+#if KOKKOS_KERNELS_ENABLED
     ode_solvers::KokkosBDF<H2Network>::GetSettings(pin, "chemistry");
+#else
+    std::cerr << "### FATAL ERROR: ode_solver = kokkos_BDF requires AthenaK to be "
+                 "built with -D Athena_ENABLE_KOKKOS_KERNELS=ON."
+              << std::endl;
+    std::exit(EXIT_FAILURE);
+#endif
   } else if (ode_solver == "semi_implicit") {
     ode_solvers::SemiImplicit<H2Network>::GetSettings(pin, "chemistry");
   }
@@ -163,20 +170,22 @@ void Chemistry::UpdateChemistry() {
 // Instantiate the different versions of UpdateChemistry
 template void Chemistry::UpdateChemistry<ode_solvers::ForwardEuler, H2Network,
                                          Radiation::NoRadiationFunc>();
+template void
+Chemistry::UpdateChemistry<ode_solvers::ForwardEuler, GOW17Network,
+                           Radiation::ConstantRadiationFunc<GOW17Network>>();
+template void
+Chemistry::UpdateChemistry<ode_solvers::ForwardEuler, GOW17Network,
+                           Radiation::ShieldedRadiationFunc<GOW17Network>>();
+#if KOKKOS_KERNELS_ENABLED
 template void Chemistry::UpdateChemistry<ode_solvers::KokkosBDF, H2Network,
                                          Radiation::NoRadiationFunc>();
 template void
-Chemistry::UpdateChemistry<ode_solvers::ForwardEuler, GOW17Network,
-                           Radiation::ConstantRadiationFunc<GOW17Network>>();
-template void
 Chemistry::UpdateChemistry<ode_solvers::KokkosBDF, GOW17Network,
                            Radiation::ConstantRadiationFunc<GOW17Network>>();
 template void
-Chemistry::UpdateChemistry<ode_solvers::ForwardEuler, GOW17Network,
-                           Radiation::ShieldedRadiationFunc<GOW17Network>>();
-template void
 Chemistry::UpdateChemistry<ode_solvers::KokkosBDF, GOW17Network,
                            Radiation::ShieldedRadiationFunc<GOW17Network>>();
+#endif
 template void Chemistry::UpdateChemistry<ode_solvers::SemiImplicit, H2Network,
                                          Radiation::NoRadiationFunc>();
 template void

@@ -25,6 +25,9 @@
 // use OpenMP parallelization? default=0 (false)
 #define OPENMP_PARALLEL_ENABLED @OPENMP_PARALLEL_ENABLED@
 
+// build with Kokkos Kernels (needed for the kokkos_BDF ODE solver)? default=0 (false)
+#define KOKKOS_KERNELS_ENABLED @KOKKOS_KERNELS_ENABLED@
+
 // Kokkos tight loop layout
 //#define @PAR_LOOP_LAYOUT@
 
