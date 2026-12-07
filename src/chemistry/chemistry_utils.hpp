@@ -127,7 +127,7 @@ KOKKOS_FUNCTION void numerical_jacobian(const network_t& network, const Real t,
 
   // The perturbation to add to each element in turn
   const Real perturbation_factor =
-      Kokkos::sqrt(Kokkos::ArithTraits<Real>::epsilon());
+      Kokkos::sqrt(Kokkos::Experimental::epsilon_v<Real>);
 
   for (int j = 0; j < network.neqs; ++j) {
     // Add the perturbation to the jth element

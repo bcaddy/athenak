@@ -42,6 +42,8 @@ Runtime Parameters:
 
 The Kokkos BDF solver is a wrapper around the implicit [Backward Differentiation Formula](https://en.wikipedia.org/wiki/Backward_differentiation_formula) solver provided by [Kokkos Kernels](https://github.com/kokkos/kokkos-kernels). BDF methods are implicit, multi-step methods that are well suited to the stiff ODEs common in chemical networks. The solver adapts both its internal step size and order automatically as it integrates across the hydro timestep. Because it is implicit, the ODE system must additionally provide a Jacobian (see the [ODE System API](#ode-system-api) below).
 
+*Note: The Kokkos BDF solver is only available if AthenaK is built with `-D Athena_ENABLE_KOKKOS_KERNELS=ON`, see [Build](Build).*
+
 Runtime Parameters:
 
 | Option                     | Type | Default | Description                                                                                                                                                                              |

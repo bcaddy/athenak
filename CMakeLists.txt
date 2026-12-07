@@ -34,6 +34,8 @@ endif()
 option(Athena_SINGLE_PRECISION "Compile for single precision" OFF)
 option(Athena_ENABLE_MPI "Compile with MPI parallelism enabled" OFF)
 option(Athena_ENABLE_OPENMP "Compile with OpenMP parallelism enabled" OFF)
+option(Athena_ENABLE_KOKKOS_KERNELS
+       "Build with Kokkos Kernels (needed for the kokkos_BDF ODE solver)" OFF)
 set(PROBLEM built_in_pgens CACHE STRING "Name of problem generator function")
 
 #------ set macros exported to config.hpp ------------------------------------------------
@@ -75,6 +77,13 @@ if (ENABLE_OPENMP)
   set(OPENMP_PARALLEL_ENABLED 1)
 else()
   set(OPENMP_PARALLEL_ENABLED 0)
+endif()
+
+# set Kokkos Kernels macro (true/false)
+if (Athena_ENABLE_KOKKOS_KERNELS)
+  set(KOKKOS_KERNELS_ENABLED 1)
+else()
+  set(KOKKOS_KERNELS_ENABLED 0)
 endif()
 
 #set user problem generator flag
@@ -137,45 +146,49 @@ else()
 	set(TWO_PUNCTURES 0)
 endif()
 
-# Build Kokkos Kernels
-include(FetchContent)
-set(Kokkos_ROOT ${CMAKE_CURRENT_BINARY_DIR}/kokkos CACHE PATH "" FORCE)
+# Build Kokkos Kernels. It is optional and only needed for the kokkos_BDF ODE solver;
+# enable it with -D Athena_ENABLE_KOKKOS_KERNELS=ON
+if (Athena_ENABLE_KOKKOS_KERNELS)
+  message(STATUS "Building with Kokkos Kernels")
+  include(FetchContent)
+  set(Kokkos_ROOT ${CMAKE_CURRENT_BINARY_DIR}/kokkos CACHE PATH "" FORCE)
 
-# Get Kokkos Kernels. By default it is fetched from the remote repo and pinned to a
-# specific version. To instead build against a local instance, configure with:
-#
-#   -D KokkosKernels_PATH=/path/to/your/kokkos-kernels
-#
-# When set, that directory is used and edits are picked up on the next build.
-set(KokkosKernels_PATH "" CACHE PATH
-  "Path to a local Kokkos Kernels checkout to build against instead of fetching it")
+  # Get Kokkos Kernels. By default it is fetched from the remote repo and pinned to a
+  # specific version. To instead build against a local instance, configure with:
+  #
+  #   -D KokkosKernels_PATH=/path/to/your/kokkos-kernels
+  #
+  # When set, that directory is used and edits are picked up on the next build.
+  set(KokkosKernels_PATH "" CACHE PATH
+    "Path to a local Kokkos Kernels checkout to build against instead of fetching it")
 
-if(KokkosKernels_PATH)
-  message(STATUS "Using local Kokkos Kernels from ${KokkosKernels_PATH}")
-  FetchContent_Declare(kokkoskernels
-    SOURCE_DIR ${KokkosKernels_PATH})
-else()
-  # Pin to a specific version, which should match the Kokkos version. This accepts either
-  # a git SHA or tag. Best practice would be to use the git SHA corresponding to the
-  # version/tag you want to avoid a malicious actor changing the tag to point at malicious
-  # code.
-  FetchContent_Declare(kokkoskernels
-    GIT_REPOSITORY https://github.com/bcaddy/kokkos-kernels.git
-    GIT_TAG        a72d4df911449dd4ad729139db80205f6137edd3) # v4.7.04+Bob's changes
+  if(KokkosKernels_PATH)
+    message(STATUS "Using local Kokkos Kernels from ${KokkosKernels_PATH}")
+    FetchContent_Declare(kokkoskernels
+      SOURCE_DIR ${KokkosKernels_PATH})
+  else()
+    # Pin to a specific version, which should match the Kokkos version. This accepts either
+    # a git SHA or tag. Best practice would be to use the git SHA corresponding to the
+    # version/tag you want to avoid a malicious actor changing the tag to point at malicious
+    # code.
+    FetchContent_Declare(kokkoskernels
+      GIT_REPOSITORY https://github.com/bcaddy/kokkos-kernels.git
+      GIT_TAG        a72d4df911449dd4ad729139db80205f6137edd3) # v4.7.04+Bob's changes
+  endif()
+
+  # Choose which components are enabled to improve build times
+  set(KokkosKernels_ENABLE_ALL_COMPONENTS    OFF CACHE BOOL "" FORCE)
+  set(KokkosKernels_ENABLE_COMPONENT_BATCHED  ON CACHE BOOL "" FORCE)
+  set(KokkosKernels_ENABLE_COMPONENT_ODE      ON CACHE BOOL "" FORCE)
+  set(KokkosKernels_ENABLE_COMPONENT_BLAS     ON CACHE BOOL "" FORCE)
+  set(KokkosKernels_ENABLE_COMPONENT_LAPACK  OFF CACHE BOOL "" FORCE)
+  set(KokkosKernels_ENABLE_COMPONENT_GRAPH   OFF CACHE BOOL "" FORCE)
+  set(KokkosKernels_ENABLE_COMPONENT_SPARSE  OFF CACHE BOOL "" FORCE)
+
+  FetchContent_MakeAvailable(kokkoskernels)
+
+  target_link_libraries(athena PUBLIC Kokkos::kokkoskernels)
 endif()
-
-# Choose which components are enabled to improve build times
-set(KokkosKernels_ENABLE_ALL_COMPONENTS    OFF CACHE BOOL "" FORCE)
-set(KokkosKernels_ENABLE_COMPONENT_BATCHED  ON CACHE BOOL "" FORCE)
-set(KokkosKernels_ENABLE_COMPONENT_ODE      ON CACHE BOOL "" FORCE)
-set(KokkosKernels_ENABLE_COMPONENT_BLAS     ON CACHE BOOL "" FORCE)
-set(KokkosKernels_ENABLE_COMPONENT_LAPACK  OFF CACHE BOOL "" FORCE)
-set(KokkosKernels_ENABLE_COMPONENT_GRAPH   OFF CACHE BOOL "" FORCE)
-set(KokkosKernels_ENABLE_COMPONENT_SPARSE  OFF CACHE BOOL "" FORCE)
-
-FetchContent_MakeAvailable(kokkoskernels)
-
-target_link_libraries(athena PUBLIC Kokkos::kokkoskernels)
 
 if (${PROBLEM} MATCHES "z4c/spectre/*")
   # Load binary black hole initial data from the SpECTRE code:
