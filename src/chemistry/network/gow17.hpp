@@ -839,7 +839,10 @@ class GOW17Network {
           k2body_[i2body_H2_H2] * y_n[IH2] * y_n[IH2] +
           k2body_[i2body_CH_H] * y[ICHx] * g.H +
           k2body_[i2body_H3p_O_H2] * y[IH3_plus] * g.O +
-          k2body_[i2body_H2p_H] * y[IH2_plus] * g.H + kgr_[igr_H] * g.H;
+          k2body_[i2body_H2p_H] * y[IH2_plus] * g.H +
+          // H2 formation on grains, kgr x_H, with x_H at the end of the substep:
+          // x_H = g.H + 2 (y_n[IH2] - y[IH2]). The -2 kgr y[IH2] part is in d.
+          kgr_[igr_H] * (g.H + 2.0 * y_n[IH2]);
       d = kcr_[0] + k2body_[i2body_Hep_H2] * y[IHE_plus] +
           k2body_[i2body_Cp_H2] * y[IC_plus] +
           k2body_[i2body_H2p_H2] * y[IH2_plus] + k2body_[i2body_H2_H] * g.H +
@@ -847,7 +850,8 @@ class GOW17Network {
           k2body_[i2body_Hep_H2_H2p] * y[IHE_plus] +
           k2body_[i2body_Cp_H2_e] * y[IC_plus] +
           k2body_[i2body_Op_H2_OH] * y[IO_plus] +
-          k2body_[i2body_Op_H2] * y[IO_plus] + kph_[iph_H2];
+          k2body_[i2body_Op_H2] * y[IO_plus] + kph_[iph_H2] +
+          2.0 * kgr_[igr_H];
     } else {
       static_assert(K < 0, "no semi-implicit update for this species");
     }

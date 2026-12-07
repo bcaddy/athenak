@@ -58,20 +58,21 @@ Runtime Parameters:
 
 ### Semi-Implicit
 
-The semi-implicit solver splits the hydro timestep into substeps. In each substep the internal energy takes one linearized backward Euler step, `e += h Edot / (1 - h dEdot/de)`, and then each species takes one backward Euler step with its creation rate `C` and destruction rate `D`, `y = (y_n + h C) / (1 + h D)`. The species are updated one at a time in an order set by the network (Gauss-Seidel), so each species sees the new values of those updated before it. It needs no Jacobian and no linear solve, which makes it much cheaper than BDF, but it has no error control: its accuracy is set by `semi_implicit_dt_sub_frac`.
+The semi-implicit solver splits the hydro timestep into substeps. In each substep the internal energy takes one linearized backward Euler step, `e += h Edot / (1 - h dEdot/de)`, and then each species takes one backward Euler step with its creation rate `C` and destruction rate `D`, `y = (y_n + h C) / (1 + h D)`. The species are updated one at a time in an order set by the network (Gauss-Seidel), so each species sees the new values of those updated before it. It is much cheaper than BDF, but it has no error control: its accuracy is set by `semi_implicit_dt_sub_frac` and `semi_implicit_dt_sub_frac_energy_frac`.
 
-Each substep is limited to `semi_implicit_dt_sub_frac` times the shortest of the internal-energy timescale `e/|Edot|` and the timescales `y/|f|` of the species the network lists as step-limiting. Species that relax to equilibrium within a substep are not listed; backward Euler takes them there without overshooting.
+Each substep is limited so that the backward Euler step changes each species the network lists as step-limiting by at most `semi_implicit_dt_sub_frac` of its abundance, and the internal energy by at most `semi_implicit_dt_sub_frac_energy_frac` times `semi_implicit_dt_sub_frac` of itself. The energy limit is tighter because the rates depend steeply on the temperature, so the energy steps dominate the error; lowering `semi_implicit_dt_sub_frac_energy_frac` improves accuracy for less cost than lowering `semi_implicit_dt_sub_frac`, which shortens every substep. Species that relax to equilibrium within a substep are not listed; backward Euler takes them there without overshooting.
 
 Lowering `semi_implicit_dt_sub_frac` raises the number of substeps per hydro step, so raise `semi_implicit_nsub_max` with it. When a hydro step reaches `semi_implicit_nsub_max`, its last substep takes all the time that is left and can be far longer than the timescale limit, which spoils the accuracy that the smaller `semi_implicit_dt_sub_frac` was meant to give.
 
 Runtime Parameters:
 
-| Option                      | Type | Default | Description                                                                                         |
-| --------------------------- | ---- | ------- | --------------------------------------------------------------------------------------------------- |
-| semi_implicit_dt_sub_frac   | Real | 0.1     | fraction of the energy and step-limiting species timescales a substep may take                      |
-| semi_implicit_yfloor        | Real | 1e-12   | abundance floor used when computing the species timescales                                          |
-| semi_implicit_nsub_max      | int  | 100000  | maximum number of substeps; the last one takes all the time that is left                            |
-| semi_implicit_refresh_rates | bool | true    | recompute the rate coefficients at the new temperature after the energy update; if false, the species use the rates from the start of the substep |
+| Option                                | Type | Default | Description                                                                                         |
+| ------------------------------------- | ---- | ------- | --------------------------------------------------------------------------------------------------- |
+| semi_implicit_dt_sub_frac             | Real | 0.1     | largest relative change a substep may make to a step-limiting species                               |
+| semi_implicit_dt_sub_frac_energy_frac | Real | 0.3     | the internal energy may change by this times `semi_implicit_dt_sub_frac` in one substep             |
+| semi_implicit_yfloor                  | Real | 1e-12   | abundance floor used to scale a species' allowed change per substep                                 |
+| semi_implicit_nsub_max                | int  | 100000  | maximum number of substeps; the last one takes all the time that is left                            |
+| semi_implicit_refresh_rates           | bool | true    | recompute the rate coefficients at the new temperature after the energy update; if false, the species use the rates from the start of the substep |
 
 ## Developer Documentation
 

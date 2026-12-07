@@ -14,40 +14,50 @@ def test_gow17_uniform_big_step_mpicpu(ode_solver):
     gow17_tests.run_gow17_uniform_big_step(ode_solver, mpi=True)
 
 
-def test_pdr_static_mpicpu():
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_pdr_static_mpicpu(ode_solver):
     """MPI-CPU Test for the static PDR test problem."""
-    gow17_tests.run_pdr_regression("PDR_static", "pdr_static.npz", mpi=True)
+    gow17_tests.run_pdr_regression("PDR_static", "pdr_static", ode_solver, mpi=True)
 
 
-def test_pdr_moving_mpicpu():
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_pdr_moving_mpicpu(ode_solver):
     """MPI-CPU Test for the moving PDR test problem."""
-    gow17_tests.run_pdr_regression("PDR_moving", "pdr_moving.npz", mpi=True)
+    gow17_tests.run_pdr_regression("PDR_moving", "pdr_moving", ode_solver, mpi=True)
 
 
-def test_pdr_moving_amr_mpicpu():
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_pdr_moving_amr_mpicpu(ode_solver):
     """MPI-CPU Test for the moving PDR test problem with AMR. Uses 8 ranks since the
     mesh starts with 14 MeshBlocks."""
     gow17_tests.run_pdr_regression(
-        "PDR_moving_amr", "pdr_moving_amr.npz", mpi=True, mpi_ranks=8
+        "PDR_moving_amr", "pdr_moving_amr", ode_solver, mpi=True, mpi_ranks=8
     )
 
 
-def test_pdr_moving_adiabatic_mpicpu():
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_pdr_moving_adiabatic_mpicpu(ode_solver):
     """MPI-CPU Test for the adiabatic moving PDR test problem."""
     gow17_tests.run_pdr_adiabatic_regression(
-        "PDR_moving", "pdr_moving_adiabatic.npz", mpi=True
+        "PDR_moving", "pdr_moving_adiabatic", ode_solver, mpi=True
     )
 
 
-def test_pdr_moving_amr_adiabatic_mpicpu():
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_pdr_moving_amr_adiabatic_mpicpu(ode_solver):
     """MPI-CPU Test for the adiabatic moving PDR test problem with AMR. Uses 8 ranks
     since the mesh starts with 14 MeshBlocks."""
     gow17_tests.run_pdr_adiabatic_regression(
-        "PDR_moving_amr", "pdr_moving_amr_adiabatic.npz", mpi=True, mpi_ranks=8
+        "PDR_moving_amr",
+        "pdr_moving_amr_adiabatic",
+        ode_solver,
+        mpi=True,
+        mpi_ranks=8,
     )
 
 
-def test_decaying_turbulence_mpicpu():
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_decaying_turbulence_mpicpu(ode_solver):
     """MPI-CPU Test for the decaying turbulence test problem. Uses 8 ranks since the
     mesh starts with 8 MeshBlocks."""
-    gow17_tests.run_decaying_turbulence_regression(mpi=True)
+    gow17_tests.run_decaying_turbulence_regression(ode_solver, mpi=True)

@@ -20,39 +20,47 @@ def test_gow17_cfl_dependence_cpu(ode_solver):
     gow17_tests.run_gow17_cfl_dependence(ode_solver)
 
 
-@pytest.mark.parametrize("ode_solver", gow17_tests.time_series_ode_solvers)
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
 def test_gow17_uniform_time_series_cpu(ode_solver):
     """CPU Test for GOW17 time series problem."""
     gow17_tests.run_gow17_uniform_time_series(ode_solver)
 
 
-def test_pdr_static_cpu():
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_pdr_static_cpu(ode_solver):
     """CPU Test for the static PDR test problem."""
-    gow17_tests.run_pdr_regression("PDR_static", "pdr_static.npz")
+    gow17_tests.run_pdr_regression("PDR_static", "pdr_static", ode_solver)
 
 
-def test_pdr_moving_cpu():
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_pdr_moving_cpu(ode_solver):
     """CPU Test for the moving PDR test problem."""
-    gow17_tests.run_pdr_regression("PDR_moving", "pdr_moving.npz")
+    gow17_tests.run_pdr_regression("PDR_moving", "pdr_moving", ode_solver)
 
 
-def test_pdr_moving_amr_cpu():
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_pdr_moving_amr_cpu(ode_solver):
     """CPU Test for the moving PDR test problem with AMR."""
-    gow17_tests.run_pdr_regression("PDR_moving_amr", "pdr_moving_amr.npz")
+    gow17_tests.run_pdr_regression("PDR_moving_amr", "pdr_moving_amr", ode_solver)
 
 
-def test_pdr_moving_adiabatic_cpu():
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_pdr_moving_adiabatic_cpu(ode_solver):
     """CPU Test for the adiabatic moving PDR test problem."""
-    gow17_tests.run_pdr_adiabatic_regression("PDR_moving", "pdr_moving_adiabatic.npz")
-
-
-def test_pdr_moving_amr_adiabatic_cpu():
-    """CPU Test for the adiabatic moving PDR test problem with AMR."""
     gow17_tests.run_pdr_adiabatic_regression(
-        "PDR_moving_amr", "pdr_moving_amr_adiabatic.npz"
+        "PDR_moving", "pdr_moving_adiabatic", ode_solver
     )
 
 
-def test_decaying_turbulence_cpu():
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_pdr_moving_amr_adiabatic_cpu(ode_solver):
+    """CPU Test for the adiabatic moving PDR test problem with AMR."""
+    gow17_tests.run_pdr_adiabatic_regression(
+        "PDR_moving_amr", "pdr_moving_amr_adiabatic", ode_solver
+    )
+
+
+@pytest.mark.parametrize("ode_solver", gow17_tests.ode_solvers)
+def test_decaying_turbulence_cpu(ode_solver):
     """CPU Test for the decaying turbulence test problem."""
-    gow17_tests.run_decaying_turbulence_regression()
+    gow17_tests.run_decaying_turbulence_regression(ode_solver)
