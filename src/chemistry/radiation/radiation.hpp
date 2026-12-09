@@ -33,8 +33,8 @@ class Radiation {
   Radiation(MeshBlockPack* ppack, ParameterInput* pin,
             const DvceArray5D<Real>& w0, const int species_start,
             const Real mu_H)
-      : integrator(
-            pin->GetOrAddString("chemistry", "radiation_integrator", "constant")) {
+      : integrator(pin->GetOrAddString("chemistry", "radiation_integrator",
+                                       "constant")) {
     // The column density species of the network in use
     ColumnDensitySpecies species;
     const std::string network = pin->GetString("chemistry", "network");
@@ -233,8 +233,8 @@ class Radiation {
      * \brief Take the column densities from rad's six-ray scans, the only
      * columns this reads, and the six-ray inputs rad read from <chemistry>
      *
-     * \param rad The radiation, with <chemistry>/radiation_integrator = six_ray so
-     * that its scans exist
+     * \param rad The radiation, with <chemistry>/radiation_integrator = six_ray
+     * so that its scans exist
      */
     explicit ShieldedRadiationFunc(const Radiation& rad)
         : G0_(rad.G0_rays_),
@@ -341,8 +341,9 @@ class Radiation {
 
   /*!
    * \brief The radiation field the chemistry network sees in every cell with
-   * <chemistry>/radiation_integrator = constant: radiation_G0 in the photo-reaction
-   * and photoelectric heating bands, and radiation_CR in the cosmic ray band.
+   * <chemistry>/radiation_integrator = constant: radiation_G0 in the
+   * photo-reaction and photoelectric heating bands, and radiation_CR in the
+   * cosmic ray band.
    *
    * \details The same interface as ShieldedRadiationFunc, so the network calls
    * either the same way. Public since nvcc rejects kernels capturing a private
@@ -390,7 +391,8 @@ class Radiation {
   /*!
    * \brief Task that computes the column densities along all six rays into
    * the scans' scan_data, which is ready to read once this returns. Only
-   * registered when the scans exist, i.e. <chemistry>/radiation_integrator = six_ray.
+   * registered when the scans exist, i.e. <chemistry>/radiation_integrator =
+   * six_ray.
    */
   TaskStatus ComputeColumnDensities(Driver* pdrive, int stage) {
     line_scan::MultiScanDriver(scans->i_prefix, scans->i_suffix,

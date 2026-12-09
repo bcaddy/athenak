@@ -58,9 +58,10 @@ Chemistry::Chemistry(MeshBlockPack* ppack, ParameterInput* pin)
 #if KOKKOS_KERNELS_ENABLED
     ode_solvers::KokkosBDF<H2Network>::GetSettings(pin, "chemistry");
 #else
-    std::cerr << "### FATAL ERROR: ode_solver = kokkos_BDF requires AthenaK to be "
-                 "built with -D Athena_ENABLE_KOKKOS_KERNELS=ON."
-              << std::endl;
+    std::cerr
+        << "### FATAL ERROR: ode_solver = kokkos_BDF requires AthenaK to be "
+           "built with -D Athena_ENABLE_KOKKOS_KERNELS=ON."
+        << std::endl;
     std::exit(EXIT_FAILURE);
 #endif
   } else if (ode_solver == "semi_implicit") {

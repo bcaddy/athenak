@@ -10,8 +10,6 @@
 
 #include <utility>
 
-#include <Kokkos_NumericTraits.hpp>
-
 #include "athena.hpp"
 #include "chemistry/chemistry_utils.hpp"
 #include "chemistry/thermo/thermo.hpp"
@@ -163,7 +161,8 @@ class GOW17Network {
   /// values of those before it: He+ feeds H+, C+, H2+ and O+; the H2+ -> H3+
   /// chain comes before the ions it creates; CHx and OHx before CO; H2 last,
   /// since it changes slowly and every ion reacts with it. HCO+ is not listed:
-  /// CO and HCO+ create each other, and UpdateSpecies<ICO> solves them together.
+  /// CO and HCO+ create each other, and UpdateSpecies<ICO> solves them
+  /// together.
   using UpdateOrder =
       std::integer_sequence<int, IHE_plus, ISi_plus, IH2_plus, IH3_plus,
                             IH_plus, IO_plus, IC_plus, ICHx, IOHx, ICO, IH2>;
@@ -819,16 +818,17 @@ class GOW17Network {
       const Real a = u * (k2body_[i2body_CH_O] * y[ICHx] * g.O +
                           k2body_[i2body_OH_C] * y[IOHx] * g.C);
       const Real b = u * k2body_[i2body_HCOp_e] * g.e;
-      const Real d1 = u * (kcr_[4] + kcr_[5] +
-                           k2body_[i2body_H3p_CO] * y[IH3_plus] +
-                           k2body_[i2body_Hep_CO] * y[IHE_plus] + kph_[iph_CO]);
+      const Real d1 =
+          u * (kcr_[4] + kcr_[5] + k2body_[i2body_H3p_CO] * y[IH3_plus] +
+               k2body_[i2body_Hep_CO] * y[IHE_plus] + kph_[iph_CO]);
       const Real f = u * k2body_[i2body_Cp_OH] * y[IC_plus] * y[IOHx];
       const Real cc = u * (kcr_[5] + k2body_[i2body_H3p_CO] * y[IH3_plus]);
       const Real d2 = u * k2body_[i2body_HCOp_e] * g.e;
       const Real A = 1.0 + d1 * h;
       const Real B = 1.0 + d2 * h;
       const Real det = A * B - b * cc * h * h;
-      y[ICO] = (B * (y_n[ICO] + a * h) + b * h * (y_n[IHCO_plus] + f * h)) / det;
+      y[ICO] =
+          (B * (y_n[ICO] + a * h) + b * h * (y_n[IHCO_plus] + f * h)) / det;
       y[IHCO_plus] = (y_n[IHCO_plus] + f * h + cc * h * y[ICO]) / B;
       return;
     } else if constexpr (K == IH2) {
@@ -840,8 +840,9 @@ class GOW17Network {
           k2body_[i2body_CH_H] * y[ICHx] * g.H +
           k2body_[i2body_H3p_O_H2] * y[IH3_plus] * g.O +
           k2body_[i2body_H2p_H] * y[IH2_plus] * g.H +
-          // H2 formation on grains, kgr x_H, with x_H at the end of the substep:
-          // x_H = g.H + 2 (y_n[IH2] - y[IH2]). The -2 kgr y[IH2] part is in d.
+          // H2 formation on grains, kgr x_H, with x_H at the end of the
+          // substep: x_H = g.H + 2 (y_n[IH2] - y[IH2]). The -2 kgr y[IH2] part
+          // is in d.
           kgr_[igr_H] * (g.H + 2.0 * y_n[IH2]);
       d = kcr_[0] + k2body_[i2body_Hep_H2] * y[IHE_plus] +
           k2body_[i2body_Cp_H2] * y[IC_plus] +
@@ -850,8 +851,7 @@ class GOW17Network {
           k2body_[i2body_Hep_H2_H2p] * y[IHE_plus] +
           k2body_[i2body_Cp_H2_e] * y[IC_plus] +
           k2body_[i2body_Op_H2_OH] * y[IO_plus] +
-          k2body_[i2body_Op_H2] * y[IO_plus] + kph_[iph_H2] +
-          2.0 * kgr_[igr_H];
+          k2body_[i2body_Op_H2] * y[IO_plus] + kph_[iph_H2] + 2.0 * kgr_[igr_H];
     } else {
       static_assert(K < 0, "no semi-implicit update for this species");
     }
@@ -1289,10 +1289,10 @@ class GOW17Network {
           ln10_ * (3.0 - 0.416 * logT4coll - 0.327 * logT4coll * logT4coll));
       ncrH2 = Kokkos::exp(
           ln10_ * (4.845 - 1.3 * logT4coll + 1.62 * logT4coll * logT4coll));
-      // Glover & Mac Low (2007) eq. 27 counts H2 by H nuclei (their x_H2 = 2 n_H2/n);
-      // y_in[IH2] is n_H2/n_H, so the H2 term carries a factor 2
-      div_ncr =
-          ghosts.H / (ncrH + small_real) + 2.0 * y_in[IH2] / (ncrH2 + small_real);
+      // Glover & Mac Low (2007) eq. 27 counts H2 by H nuclei (their x_H2 = 2
+      // n_H2/n); y_in[IH2] is n_H2/n_H, so the H2 term carries a factor 2
+      div_ncr = ghosts.H / (ncrH + small_real) +
+                2.0 * y_in[IH2] / (ncrH2 + small_real);
       if (div_ncr < small_real) {
         ncr = 1. / small_real;
       } else {

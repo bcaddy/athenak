@@ -25,9 +25,9 @@
 //----------------------------------------------------------------------------------------
 //! \fn ProblemGenerator::PDRMoving()
 //! \brief Problem Generator for the moving PDR test. The cold slab occupies
-//! 5 <= x1 <= 45 with n_H = 100, warm gas with n_H = n_H_warm fills the rest. Both
-//! phases have the same internal energy density, that of the cold slab at 40 K
-//! (as in Athena++), so they start in pressure equilibrium.
+//! 5 <= x1 <= 45 with n_H = 100, warm gas with n_H = n_H_warm fills the rest.
+//! Both phases have the same internal energy density, that of the cold slab at
+//! 40 K (as in Athena++), so they start in pressure equilibrium.
 
 void ProblemGenerator::PDRMoving(ParameterInput* pin, const bool restart) {
   if (restart) return;
@@ -47,16 +47,16 @@ void ProblemGenerator::PDRMoving(ParameterInput* pin, const bool restart) {
 
   // ----- Get the input parameters from the input file -----
   // Two phase initial condition, the cold phase is fixed as in Athena++
-  
+
   const Real n_H_cold = 100.0;  // n_H of the cold slab, in cm^-3
   const Real T_cold = 40.0;     // temperature of the cold slab, in K
 
   // n_H of the warm gas surrounding the slab, in cm^-3
   const Real n_H_warm = pin->GetOrAddReal("problem", "n_H_warm", 0.1);
-  
+
   const Real xc_start = 5.0;  // inner x1 edge of the cold slab, in pc
   const Real xc_end = 45.0;   // outer x1 edge of the cold slab, in pc
-  
+
   // x1 velocity of all the gas, in km/s (code velocity units)
   const Real vx = pin->GetReal("problem", "vx_kms");
 

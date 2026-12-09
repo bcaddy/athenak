@@ -29,14 +29,14 @@ struct SemiImplicitSettings {
   Real semi_implicit_yfloor;
   /// Maximum number of substeps; the last one takes all the time that is left
   int semi_implicit_nsub_max;
-  /// Recompute the rate coefficients at the temperature after the energy update;
-  /// if false, the species use the rates from the start of the substep
+  /// Recompute the rate coefficients at the temperature after the energy
+  /// update; if false, the species use the rates from the start of the substep
   bool semi_implicit_refresh_rates;
 };
 
 namespace semi_implicit_detail {
-/// True if every index in the sequence is distinct and below `n`; an empty sequence is
-/// valid
+/// True if every index in the sequence is distinct and below `n`; an empty
+/// sequence is valid
 template <int... K>
 constexpr bool IsValidOrder(std::integer_sequence<int, K...>, const int n) {
   if constexpr (sizeof...(K) == 0) {
@@ -133,13 +133,15 @@ class SemiImplicit {
   KOKKOS_FUNCTION
   ~SemiImplicit() = default;
 
-  static_assert(ode_t::UpdateOrder::size() > 0, "UpdateOrder must not be empty");
-  static_assert(semi_implicit_detail::IsValidOrder(typename ode_t::UpdateOrder{},
-                                                   ode_t::IIE),
-                "UpdateOrder must list distinct species indices below IIE");
+  static_assert(ode_t::UpdateOrder::size() > 0,
+                "UpdateOrder must not be empty");
   static_assert(semi_implicit_detail::IsValidOrder(
-                    typename ode_t::StepLimitingSpecies{}, ode_t::IIE),
-                "StepLimitingSpecies must list distinct species indices below IIE");
+                    typename ode_t::UpdateOrder{}, ode_t::IIE),
+                "UpdateOrder must list distinct species indices below IIE");
+  static_assert(
+      semi_implicit_detail::IsValidOrder(typename ode_t::StepLimitingSpecies{},
+                                         ode_t::IIE),
+      "StepLimitingSpecies must list distinct species indices below IIE");
 
   // ----- Variables -----
   /// A small number to keep the timescales finite
@@ -154,8 +156,8 @@ class SemiImplicit {
   const Real yfloor;
   /// Maximum number of substeps
   const int nsub_max;
-  /// Recompute the rate coefficients at the temperature after the energy update;
-  /// if false, the species use the rates from the start of the substep
+  /// Recompute the rate coefficients at the temperature after the energy
+  /// update; if false, the species use the rates from the start of the substep
   const bool refresh_rates;
   /// The starting time for this solve
   const Real t_start;
@@ -174,10 +176,11 @@ class SemiImplicit {
                                           std::string module) {
     if constexpr (ode_t::StepLimitingSpecies::size() == 0) {
       if (global_variable::my_rank == 0) {
-        std::cout << "### WARNING in " << __FILE__ << " at line " << __LINE__
-                  << std::endl
-                  << "StepLimitingSpecies is empty; the substep is limited only "
-                  << "by the energy timescale" << std::endl;
+        std::cout
+            << "### WARNING in " << __FILE__ << " at line " << __LINE__
+            << std::endl
+            << "StepLimitingSpecies is empty; the substep is limited only "
+            << "by the energy timescale" << std::endl;
       }
     }
     return SemiImplicitSettings{
@@ -269,13 +272,13 @@ class SemiImplicit {
 
     // The maximum allowed change
     const Real dy = dt_sub_frac * Kokkos::fmax(y(k), yfloor);
-    
+
     // Absolute value of the net rate of change of the species
     const Real f_abs = Kokkos::fabs(rates.creation(k) - y(k) * d);
-    
-    // Check if the species is within `dt_sub_frac` percent of equilibrium. If 
-    // it is then skip since any computed time step wouldn't be meaningful. If 
-    // it's not then compute the time step limit 
+
+    // Check if the species is within `dt_sub_frac` percent of equilibrium. If
+    // it is then skip since any computed time step wouldn't be meaningful. If
+    // it's not then compute the time step limit
     if (f_abs > dy * d) {
       h = Kokkos::fmin(h, dy / (f_abs - dy * d));
     }
@@ -305,7 +308,8 @@ class SemiImplicit {
       ode_system.template UpdateSpecies<K>(y, y_n, ghosts, h);
     } else {
       const auto rates = ode_system.CDRates(y, ghosts);
-      y(K) = (y_n[K] + h * rates.creation(K)) / (1.0 + h * rates.destruction(K));
+      y(K) =
+          (y_n[K] + h * rates.creation(K)) / (1.0 + h * rates.destruction(K));
     }
   }
 };
