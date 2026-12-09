@@ -123,15 +123,27 @@ void Chemistry::UpdateChemistry() {
 
   // ----- Get all the loop limits and generate the parallel policy ------
   int const species_start_idx = chemistry_scalars_first_idx;
+  auto const& indcs = pmy_pack->pmesh->mb_indcs;
+  int const is = indcs.is, js = indcs.js, ks = indcs.ks;
+  int const ni = indcs.ie - is + 1;
+  int const nji = (indcs.je - js + 1) * ni;
+  int const nkji = (indcs.ke - ks + 1) * nji;
 
-  par_for(
-      "Chemistry_ODE_Solve", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1,
-      pmy_pack->pmesh->mb_indcs.ks, pmy_pack->pmesh->mb_indcs.ke,
-      pmy_pack->pmesh->mb_indcs.js, pmy_pack->pmesh->mb_indcs.je,
-      pmy_pack->pmesh->mb_indcs.is, pmy_pack->pmesh->mb_indcs.ie,
+  // Setting the launch bounds improved performance by 1.3-2x for most
+  // combinations of solver, network, and meshblock size used with
+  // semi-implicit+GOW17 showing the greatest gain. The primary reason is that
+  // these launch bounds reduce the allowed registers to 64 and this massively
+  // improves occupancy.
+  Kokkos::parallel_for(
+      "Chemistry_ODE_Solve",
+      Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, 4>>(
+          DevExeSpace(), 0, pmy_pack->nmb_thispack * nkji),
+      KOKKOS_LAMBDA(const int idx) {
+        int const mb_idx = idx / nkji;
+        int const k = (idx - mb_idx * nkji) / nji + ks;
+        int const j = (idx % nji) / ni + js;
+        int const i = idx % ni + is;
 
-      KOKKOS_LAMBDA(const int& mb_idx, const int& k, const int& j,
-                    const int& i) {
         // Create the chemisty object
         Network_t chem_net(network_settings, mb_idx, k, j, i, w0, sizes,
                            rad_func, density_cgs, mu_H_local, gamma,
