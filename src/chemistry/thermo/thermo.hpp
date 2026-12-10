@@ -330,8 +330,8 @@ class Thermo {
     const Real k10HI = 3.57e-10 * Kokkos::exp((0.419 - 0.003 * lnT2) * lnT2);
     const Real k20HI = 3.19e-10 * Kokkos::exp((0.369 - 0.006 * lnT2) * lnT2);
     const Real k21HI = 4.34e-10 * Kokkos::exp((0.755 - 0.160 * lnT2) * lnT2);
-    // H2: Draine (2011) Table F.6 entries 23-28 as corrected in the book's errata
-    // (errata_p1, noted 2015.08.24)
+    // H2: Draine (2011) Table F.6 entries 23-28 as corrected in the book's
+    // errata (errata_p1, noted 2015.08.24)
     const Real k10H2p = 1.49e-10 * Kokkos::exp((0.369 - 0.026 * lnT2) * lnT2);
     const Real k10H2o = 1.37e-10 * Kokkos::exp((0.395 - 0.005 * lnT2) * lnT2);
     const Real k20H2p = 2.37e-10 * Kokkos::exp((0.255 + 0.016 * lnT2) * lnT2);
