@@ -55,11 +55,7 @@ mu          = 1.27                    # mean molecular weight
 
 <chemistry>
 network                 = GOW17      # Chemistry network to be used
-ode_solver              = kokkos_BDF # ODE solver to be used
-kokkos_BDF_rtol         = 1e-2       # relative tolerance, as Athena++'s reltol
-kokkos_BDF_atol         = 1e-12      # absolute tolerance. Athena++ uses 1e-15, but below
-                                     # ~1e-12 round-off noise in trace species stalls
-                                     # the Kokkos Kernels BDF Newton iteration near equilibrium
+ode_solver              = semi_implicit # ODE solver to be used
 radiation_integrator    = six_ray    # radiation integrator
 radiation_G0            = 0.0        # Radiation field relative to Draine (1978)
 radiation_G0_inner_x1   = 6.0        # Radiation field entering through inner X1

@@ -72,7 +72,7 @@ time_cgs    = 3.08567758e+13          # time is 0.978 Myr, velocity is 1 km/s
 
 <chemistry>
 network              = GOW17      # Chemistry network to be used
-ode_solver           = kokkos_BDF # ODE solver to be used
+ode_solver           = semi_implicit # ODE solver to be used
 radiation_integrator = six_ray    # radiation integrator
 radiation_G0         = 1.0        # Radiation field relative to Draine (1978), incident
                                   # on every face of the box
@@ -86,10 +86,6 @@ GOW17_xHe = 0.1     # He per H
 GOW17_xC  = 1.6e-4  # C atom per H
 GOW17_xO  = 3.2e-4  # O atom per H
 GOW17_xSi = 1.7e-6  # Si atom per H
-
-# chemistry solver parameters, the CVODE tolerances of the Athena++ comparison
-kokkos_BDF_rtol = 1.0e-2  # relative tolerance
-kokkos_BDF_atol = 1.0e-15 # absolute tolerance
 
 <problem>
 pgen_name    = GOW17_decaying_turbulence # problem generator name
