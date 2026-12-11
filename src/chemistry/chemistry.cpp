@@ -23,6 +23,43 @@
 #include "ode_solvers/ode_solvers.hpp"
 
 namespace chemistry {
+namespace {
+/*!
+ * \brief Shape of the thread to cell mapping of Chemistry_ODE_Solve: each warp
+ * of 32 threads covers a (wx, wy, wz) tile of cells and each 4 warps cover a
+ * (bx, by, bz) arrangement of those tiles
+ */
+struct CellTiling {
+  int wx, wy, wz;
+  int bx, by, bz;
+};
+
+/*!
+ * \brief Choose the most compact tiling that evenly divides a meshblock of
+ * (ni, nj, nk) cells. Falls back to plain x-fastest ordering if none does
+ */
+CellTiling ChooseCellTiling(int const ni, int const nj, int const nk) {
+  auto const fits = [&](int const x, int const y, int const z) {
+    return ni % x == 0 && nj % y == 0 && nk % z == 0;
+  };
+  // Most compact first
+  constexpr int warp_tiles[][3] = {
+      {4, 4, 2}, {8, 2, 2}, {8, 4, 1}, {16, 2, 1}, {32, 1, 1}};
+  constexpr int block_tiles[][3] = {{2, 1, 2}, {2, 2, 1}, {1, 2, 2},
+                                    {4, 1, 1}, {1, 4, 1}, {1, 1, 4}};
+  for (auto const& w : warp_tiles) {
+    if (!fits(w[0], w[1], w[2])) continue;
+    for (auto const& b : block_tiles) {
+      if (fits(w[0] * b[0], w[1] * b[1], w[2] * b[2])) {
+        return {w[0], w[1], w[2], b[0], b[1], b[2]};
+      }
+    }
+    return {w[0], w[1], w[2], 1, 1, 1};
+  }
+  return {ni, nj, nk, 1, 1, 1};
+}
+}  // namespace
+
 //----------------------------------------------------------------------------------------
 // Constructor, initializes data structures and parameters
 //----------------------------------------------------------------------------------------
@@ -123,15 +160,46 @@ void Chemistry::UpdateChemistry() {
 
   // ----- Get all the loop limits and generate the parallel policy ------
   int const species_start_idx = chemistry_scalars_first_idx;
+  auto const& indcs = pmy_pack->pmesh->mb_indcs;
+  int const is = indcs.is, js = indcs.js, ks = indcs.ks;
+  int const ni = indcs.ie - is + 1;
+  int const nj = indcs.je - js + 1;
+  int const nkji = (indcs.ke - ks + 1) * nj * ni;
 
-  par_for(
-      "Chemistry_ODE_Solve", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1,
-      pmy_pack->pmesh->mb_indcs.ks, pmy_pack->pmesh->mb_indcs.ke,
-      pmy_pack->pmesh->mb_indcs.js, pmy_pack->pmesh->mb_indcs.je,
-      pmy_pack->pmesh->mb_indcs.is, pmy_pack->pmesh->mb_indcs.ie,
+  // The number of substeps the ODE solvers take varies by orders of magnitude
+  // between cells, and the threads of a warp run in lock-step, so a warp takes
+  // as long as its slowest cell. A block also holds its place on the SM until
+  // its slowest warp is done. Neighboring cells tend to need similar numbers of
+  // substeps, so the threads are mapped to compact 3D tiles of cells instead of
+  // x-rows of the meshblock.
+  CellTiling const tile = ChooseCellTiling(ni, nj, nkji / (nj * ni));
+  int const wx = tile.wx, wy = tile.wy, wz = tile.wz;
+  int const bx = tile.bx, by = tile.by, bz = tile.bz;
+  int const nwarp_cells = wx * wy * wz;
+  int const nblock_warps = bx * by * bz;
+  int const ntx = ni / (wx * bx), nty = nj / (wy * by);
 
-      KOKKOS_LAMBDA(const int& mb_idx, const int& k, const int& j,
-                    const int& i) {
+  // Setting the launch bounds improved performance by 1.3-2x for most
+  // combinations of solver, network, and meshblock size used with
+  // semi-implicit+GOW17 showing the greatest gain. The primary reason is that
+  // these launch bounds reduce the allowed registers to 64 and this massively
+  // improves occupancy.
+  Kokkos::parallel_for(
+      "Chemistry_ODE_Solve",
+      Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, 4>>(
+          DevExeSpace(), 0, pmy_pack->nmb_thispack * nkji),
+      KOKKOS_LAMBDA(const int idx) {
+        int const mb_idx = idx / nkji;
+        int const cell = idx - mb_idx * nkji;
+        int const c = cell % nwarp_cells;                   // cell in warp tile
+        int const w = (cell / nwarp_cells) % nblock_warps;  // tile in block
+        int const b = cell / (nwarp_cells * nblock_warps);  // block tile
+        int const i = ((b % ntx) * bx + w % bx) * wx + c % wx + is;
+        int const j =
+            (((b / ntx) % nty) * by + (w / bx) % by) * wy + (c / wx) % wy + js;
+        int const k =
+            ((b / (ntx * nty)) * bz + w / (bx * by)) * wz + c / (wx * wy) + ks;
+
         // Create the chemisty object
         Network_t chem_net(network_settings, mb_idx, k, j, i, w0, sizes,
                            rad_func, density_cgs, mu_H_local, gamma,
