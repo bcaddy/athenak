@@ -963,6 +963,8 @@ void ProblemGenerator::CallProblemGenerator(ParameterInput *pin, bool is_restart
     GOW17DecayingTurbulence(pin, is_restart);
   } else if (pgen_fun_name.compare("NCR_equilibrium") == 0) {
     NCREquilibrium(pin, is_restart);
+  } else if (pgen_fun_name.compare("NCR_radiative_snr") == 0) {
+    NCRRadiativeSNR(pin, is_restart);
   } else if (pgen_fun_name.compare("gravity") == 0) {
     SelfGravity(pin, is_restart);
   } else if (pgen_fun_name.compare("binary_gravity") == 0) {
