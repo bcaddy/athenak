@@ -4,7 +4,7 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file GOW17_decaying_turbulence.cpp
-//! \brief Decaying turbulence with the GOW17 network, in a single run.
+//! \brief Decaying turbulence with the GOW17 or NCR network, in a single run.
 //!
 //! The gas starts uniform in density and temperature with a seeded random velocity
 //! field on the largest scales of the box, then decays with chemistry on. It is the
@@ -43,6 +43,27 @@
 #include "pgen/pgen.hpp"
 #include "units/units.hpp"
 #include "utils/random.hpp"
+
+namespace {
+//----------------------------------------------------------------------------------------
+//! \brief The initial abundances of Network_t's species, <problem>/init_<name> or else
+//! <problem>/init_default, on the device, and the initial x_H2
+template <typename Network_t>
+DualArray1D<Real> InitialChemistry(ParameterInput *pin, Real &x_H2) {
+  const Real init_default = pin->GetOrAddReal("problem", "init_default", 0.0);
+  DualArray1D<Real> initial_chemistry("initial_chemistry", Network_t::neqs - 1);
+  x_H2 = 0.0;
+  for (size_t i = 0; i < Network_t::neqs - 1; i++) {
+    const auto name = Network_t::species_names[i];
+    const auto init_name = std::string("init_") + std::string(name);
+    initial_chemistry.h_view(i) = pin->GetOrAddReal("problem", init_name, init_default);
+    if (name == "H2") x_H2 = initial_chemistry.h_view(i);
+  }
+  initial_chemistry.template modify<HostMemSpace>();
+  initial_chemistry.template sync<DevMemSpace>();
+  return initial_chemistry;
+}
+}  // namespace
 
 //----------------------------------------------------------------------------------------
 //! \fn ProblemGenerator::GOW17DecayingTurbulence()
@@ -87,19 +108,24 @@ void ProblemGenerator::GOW17DecayingTurbulence(ParameterInput *pin,
   const Real expo = pin->GetOrAddReal("problem", "expo", 5.0 / 3.0);
   const int seed = pin->GetOrAddInteger("problem", "seed", 1);
 
-  // Chemistry values
-  const Real init_default = pin->GetOrAddReal("problem", "init_default", 0.0);
-  DualArray1D<Real> initial_chemistry("initial_chemistry",
-                                      chemistry::GOW17Network::neqs - 1);
-  Real x_H2 = 0.0;
-  for (size_t i = 0; i < chemistry::GOW17Network::neqs - 1; i++) {
-    const auto name = chemistry::GOW17Network::species_names[i];
-    const auto init_name = std::string("init_") + std::string(name);
-    initial_chemistry.h_view(i) = pin->GetOrAddReal("problem", init_name, init_default);
-    if (name == "H2") x_H2 = initial_chemistry.h_view(i);
+  // Chemistry values, and the He abundance per H of the network
+  const std::string network = pin->GetString("chemistry", "network");
+  Real x_H2, xHe;
+  DualArray1D<Real> initial_chemistry;
+  if (network == "GOW17") {
+    initial_chemistry = InitialChemistry<chemistry::GOW17Network>(pin, x_H2);
+    xHe = chemistry::GOW17Network::GetSettings(pin, pmbp).xHe;
+  } else if (network == "NCR") {
+    initial_chemistry = InitialChemistry<chemistry::NCRNetwork>(pin, x_H2);
+    xHe = chemistry::NCRNetwork::xHe;
+  } else {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl
+              << "GOW17_decaying_turbulence requires <chemistry>/network = GOW17 or "
+              << "NCR, found " << network << std::endl;
+    std::exit(EXIT_FAILURE);
   }
-  initial_chemistry.template modify<HostMemSpace>();
-  initial_chemistry.template sync<DevMemSpace>();
+  const int nspecies = initial_chemistry.extent_int(0);
   auto initial_chemistry_d = initial_chemistry.d_view;
 
   // Uniform density and internal energy. The heat capacity is the network's own, so
@@ -108,7 +134,6 @@ void ProblemGenerator::GOW17DecayingTurbulence(ParameterInput *pin,
   const Real dens = n_H * pmbp->punit->hydrogen_mass_cgs * pmbp->pchemistry->mu_H /
                     pmbp->punit->density_cgs();
   const Real gamma = pmbp->phydro->peos->eos_data.gamma;
-  const Real xHe = chemistry::GOW17Network::GetSettings(pin, pmbp).xHe;
   const Real eint = n_H * T_init * chemistry::Thermo::CvCold(x_H2, xHe, 0.0, gamma) /
                     pmbp->punit->pressure_cgs();
 
@@ -203,7 +228,7 @@ void ProblemGenerator::GOW17DecayingTurbulence(ParameterInput *pin,
         w0(mb, IVZ, k, j, i) = v[2];
         w0(mb, IEN, k, j, i) = eint;
 
-        for (size_t s = 0; s < chemistry::GOW17Network::neqs - 1; s++) {
+        for (int s = 0; s < nspecies; s++) {
           w0(mb, chem_start + s, k, j, i) = initial_chemistry_d(s);
         }
       });

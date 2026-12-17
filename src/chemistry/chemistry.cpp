@@ -109,12 +109,6 @@ Chemistry::Chemistry(MeshBlockPack* ppack, ParameterInput* pin)
     std::exit(EXIT_FAILURE);
 #endif
   } else if (ode_solver == "semi_implicit") {
-    if (network == "NCR") {
-      std::cerr << "### FATAL ERROR: ode_solver = semi_implicit is not "
-                   "supported by the NCR network."
-                << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
     ode_solvers::SemiImplicit<H2Network>::GetSettings(pin, "chemistry");
   }
 }
@@ -299,6 +293,12 @@ template void
 Chemistry::UpdateChemistry<ode_solvers::KokkosBDF, NCRNetwork,
                            Radiation::ShieldedRadiationFunc<NCRNetwork>>();
 #endif
+template void
+Chemistry::UpdateChemistry<ode_solvers::SemiImplicit, NCRNetwork,
+                           Radiation::ConstantRadiationFunc<NCRNetwork>>();
+template void
+Chemistry::UpdateChemistry<ode_solvers::SemiImplicit, NCRNetwork,
+                           Radiation::ShieldedRadiationFunc<NCRNetwork>>();
 
 /*!
  * \brief Return the name of the chemical species at scalar_idx

@@ -9,9 +9,10 @@
 //! Kim et al. 2023, ApJS 264, 10. Each cell is an independent one-zone problem
 //! along x1:
 //!   - iprob=0: thermal and chemical equilibrium as a function of n_H, which is
-//!     log-spaced from 10^log_nH_min to 10^log_nH_max
+//!     log-spaced from 10^log_nH_min to 10^log_nH_max, starting from
+//!     T/mu = Tgas_mu_init
 //!   - iprob=1: chemical equilibrium at a fixed temperature, log-spaced from
-//!     10^log_tgas_min to 10^log_tgas_max at n_H = nH. Requires
+//!     10^log_Tgas_min to 10^log_Tgas_max at n_H = nH. Requires
 //!     <chemistry>/NCR_chem_only = true, which pins the temperature
 //! Unlike TIGRESS there is no equilibrium pre-solve, equilibrium is reached by
 //! integrating for a long time.
@@ -83,8 +84,8 @@ void ProblemGenerator::NCREquilibrium(ParameterInput* pin, const bool restart) {
   const Real log_nH_max = pin->GetOrAddReal("problem", "log_nH_max", 6.0);
   // iprob=1, n_H and the temperature grid
   const Real nH_fixed = pin->GetOrAddReal("problem", "nH", 1.0);
-  const Real log_tgas_min = pin->GetOrAddReal("problem", "log_tgas_min", 1.0);
-  const Real log_tgas_max = pin->GetOrAddReal("problem", "log_tgas_max", 8.0);
+  const Real log_Tgas_min = pin->GetOrAddReal("problem", "log_Tgas_min", 1.0);
+  const Real log_Tgas_max = pin->GetOrAddReal("problem", "log_Tgas_max", 8.0);
 
   // The network settings and the chemistry radiation, whose constant field is
   // the one the network sees with <chemistry>/radiation_integrator = constant
@@ -127,8 +128,10 @@ void ProblemGenerator::NCREquilibrium(ParameterInput* pin, const bool restart) {
 
   // Initial T/mu for iprob=0, in K. TIGRESS sets P = rho k_B (T/mu) / m_H with
   // rho = mu_H m_H n_H, i.e. its own mu convention rather than AthenaK's
-  // temperature_cgs. It only sets the starting point.
-  const Real tgas_mu_init = 1.0e3;
+  // temperature_cgs. It only sets the starting point. TIGRESS's value, 1e3 K,
+  // is the default; the transient tests also start hot
+  const Real Tgas_mu_init =
+      pin->GetOrAddReal("problem", "Tgas_mu_init", 1.0e3);
 
   // Assign values
   const int chem_start = pmbp->pchemistry->get_chemistry_scalars_first_idx();
@@ -150,21 +153,21 @@ void ProblemGenerator::NCREquilibrium(ParameterInput* pin, const bool restart) {
         if (iprob == 0) {
           n_H =
               Kokkos::pow(10.0, log_nH_min + ridx * (log_nH_max - log_nH_min));
-          const Real pressure_cgs = mu_H * n_H * k_boltzmann_cgs * tgas_mu_init;
+          const Real pressure_cgs = mu_H * n_H * k_boltzmann_cgs * Tgas_mu_init;
           e_int = pressure_cgs / ((gamma - 1.0) * energy_density_cgs);
         } else {
           n_H = nH_fixed;
-          const Real tgas = Kokkos::pow(
-              10.0, log_tgas_min + ridx * (log_tgas_max - log_tgas_min));
+          const Real Tgas = Kokkos::pow(
+              10.0, log_Tgas_min + ridx * (log_Tgas_max - log_Tgas_min));
 
           // x_e at the target temperature with the constant radiation field
           const Real xe = chemistry::NCRNetwork::ElectronAbundance(
-              settings, rad_func(m, k, j, i), n_H, tgas, xH2_init,
+              settings, rad_func(m, k, j, i), n_H, Tgas, xH2_init,
               xH_plus_init);
 
           const Real cv = chemistry::Thermo::CvCold(
               xH2_init, chemistry::NCRNetwork::xHe, xe, gamma);
-          e_int = n_H * cv * tgas / energy_density_cgs;
+          e_int = n_H * cv * Tgas / energy_density_cgs;
         }
 
         // Assign hydro values to this cell

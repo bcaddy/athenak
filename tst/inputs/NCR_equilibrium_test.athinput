@@ -87,9 +87,10 @@ pgen_name    = NCR_equilibrium # problem generator name
 iprob        = 0      # 0: equilibrium vs n_H, 1: chemical equilibrium vs T
 log_nH_min   = -2.0   # iprob=0, log10 n_H of the first cell
 log_nH_max   = 2.95   # iprob=0, log10 n_H of the last cell
+Tgas_mu_init = 1.0e3  # iprob=0, initial T/mu in K
 nH           = 1.0    # iprob=1, n_H
-log_tgas_min = 1.0    # iprob=1, log10 T of the first cell
-log_tgas_max = 8.0    # iprob=1, log10 T of the last cell
+log_Tgas_min = 1.0    # iprob=1, log10 T of the first cell
+log_Tgas_max = 8.0    # iprob=1, log10 T of the last cell
 
 <output1>
 file_type   = tab       # Tabular data dump

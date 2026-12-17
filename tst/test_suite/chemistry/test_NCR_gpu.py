@@ -12,6 +12,12 @@ tst/regression/scripts/tests/photchem/equil.py, run for every interpolation mode
   iprob=0 checks of x_e (rEL) and of the heating/cooling balance are not ported:
   AthenaK does not output x_e, T, or the rates, and at iprob=0, where T is unknown,
   x_e cannot be recovered from the pressure.
+- transient: iprob=0 at Z = 1 and NCR_interp_mode = 1, stopped partway to equilibrium
+  and compared with a high-accuracy kokkos_BDF solution, to check the time evolution
+  and not only the fixed point. "cold" starts at TIGRESS's T/mu = 1e3 K and stops at
+  t = 1; "hot" starts at T/mu = 1e6 K, so the gas first cools through the CIE (hot
+  electron) branch, and stops at t = 0.5. Both take hydro-like steps of 1e-2, and the
+  median relative error over the cells is compared, see transient_median_rtol.
 - iprob=1, chemical equilibrium as a function of T at n_H = 1 cm^-3, is compared with
   the TIGRESS exact-mode (NCR_interp_mode = 0) solution at TIGRESS's per-mode
   tolerances (x_HI, x_H2, x_e). x_e is not an AthenaK output, so it is recovered from
@@ -40,6 +46,10 @@ The reference data, test_suite/chemistry/data/ncr_equilibrium.npz, is in physica
     TIGRESS's ism units (m_H = 1.6738234e-24, k_B = 1.38065e-16, mu_H = 1.4) and the
     target temperatures T = 10^(1 + 7 k / 160), keys
     iprob1_zg{log10 Z:.1f}_{T_target, nH, pok, xHI, xH2, xe}
+  - transient: this AthenaK's kokkos_BDF, run_ncr_transient's arguments with
+    chemistry/kokkos_BDF_rtol=1e-9 and kokkos_BDF_atol=1e-12, converted as load_output
+    does, keys transient_{cold, hot}_{nH, pok, xH2, xHII}. It is within 1.4e-5 of the
+    same run at rtol = 1e-8
 """
 
 # Modules
@@ -63,6 +73,8 @@ gamma = 1.666666666666667
 x_He = 0.1  # NCRNetwork::xHe
 temp_hot1 = 3.5e4  # <chemistry>/NCR_temp_hot1
 
+ode_solvers = ["kokkos_BDF", "semi_implicit"]
+
 # The metallicities and interpolation modes TIGRESS tests
 metallicities = [0.01, 0.1, 1.0, 10.0**0.5]
 interp_modes = [0, 1, 2, 3]  # exact, log-log, NQT2, NQT1
@@ -77,6 +89,38 @@ iprob1_rtol = {
     2: {"xHI": 5e-3, "xH2": 5e-3, "xe": 5e-3},
     3: {"xHI": 2e-2, "xH2": 2e-2, "xe": 2e-2},
 }
+# Command line overrides of each solver's steps for the equilibrium tests. kokkos_BDF
+# converges in the input's single step of 1e5. semi_implicit stops limiting its
+# substep once a species is within semi_implicit_dt_sub_frac of the equilibrium at its
+# current rate coefficients, and then spends the rest of the step in one backward
+# Euler step with those coefficients. A single step therefore ends within about
+# dt_sub_frac / 2 of the equilibrium, 5e-2 in x_e at the default 0.1. Each further
+# step starts from that state, so 1000 steps of 1e2 converge to the exact fixed point
+# (x_e within 1e-10 of the exact-mode reference at iprob=1)
+equilibrium_steps = {
+    "kokkos_BDF": [],
+    "semi_implicit": ["time/dt_max=1e2"],
+}
+# The transient tests: the starting T/mu in K, the stop time, and the step size, as
+# command line overrides
+transient_cases = {
+    "cold": ["problem/Tgas_mu_init=1e3", "time/tlim=1.0"],
+    "hot": ["problem/Tgas_mu_init=1e6", "time/tlim=0.5"],
+}
+transient_dt = "time/dt_max=1e-2"
+# Largest median over the cells of |test / ref - 1| against the high-accuracy reference,
+# per field. The median, not the maximum: from the hot start, semi_implicit over-cools
+# by up to ~70% in the ~15 cells around n_H = 0.05 cm^-3 where H ionizes within one
+# substep while the energy step still sees the neutral gas's HI cooling, as TIGRESS's
+# subcycling solver does, and there its error depends on which substep limit happens to
+# be active, so it differs between CPU and GPU. A broken update shifts every cell. x_H2 is
+# only compared where the reference is above 1e-8; in hot gas it decays to round-off.
+# The tolerances are 2-3 times the largest median measured on CPU and GPU
+transient_median_rtol = {
+    "kokkos_BDF": {"pok": 3e-4, "xH+": 1e-4, "xH2": 1e-5},
+    "semi_implicit": {"pok": 1.5e-2, "xH+": 1e-3, "xH2": 5e-5},
+}
+transient_xH2_min = 1e-8
 # The grid of each iprob, as command line overrides of the mesh of
 # inputs/NCR_equilibrium_test.athinput. iprob=0 runs the input's n_H grid, only the
 # compared rows, n_H < 1e3 cm^-3: the first 100 rows of TIGRESS's grid, n_H = 10^-2
@@ -132,11 +176,13 @@ def load_output():
     }
 
 
-def run_ncr_equilibrium(iprob, interp_mode, z, mpi=False):
+def run_ncr_equilibrium(iprob, interp_mode, z, ode_solver, mpi=False):
     """Run inputs/NCR_equilibrium_test.athinput with the given iprob, NCR_interp_mode,
-    and metallicity Z = Z_g = Z_d, and compare it with the TIGRESS reference
-    solution. This function is called by the CPU, MPI-CPU, and GPU tests."""
-    testutils.skip_if_no_kokkos_kernels()
+    metallicity Z = Z_g = Z_d, and ODE solver, and compare it with the TIGRESS reference
+    solution. Both solvers' fixed points are the exact equilibrium, so they share the
+    tolerances; see equilibrium_steps. This function is called by the CPU, MPI-CPU, and
+    GPU tests."""
+    testutils.skip_if_no_kokkos_kernels(ode_solver)
     RUN = testutils.mpi_run if mpi else testutils.run
 
     try:
@@ -147,6 +193,8 @@ def run_ncr_equilibrium(iprob, interp_mode, z, mpi=False):
             f"meshblock/nx1={mb_nx1}",
             *grid["args"],
             f"problem/iprob={iprob}",
+            f"chemistry/ode_solver={ode_solver}",
+            *equilibrium_steps[ode_solver],
             f"chemistry/NCR_interp_mode={interp_mode}",
             # Formatted as TIGRESS's equil.py did when making the reference
             f"chemistry/NCR_Z_g={z:f}",
@@ -157,13 +205,13 @@ def run_ncr_equilibrium(iprob, interp_mode, z, mpi=False):
         results = RUN(input_file, cli_args)
         assert results, (
             f"NCR equilibrium run failed for iprob={iprob}, "
-            f"interp_mode={interp_mode}, Z={z:g}."
+            f"interp_mode={interp_mode}, Z={z:g}, ode_solver={ode_solver}."
         )
 
         test = load_output()
         ref = np.load("../../test_suite/chemistry/data/ncr_equilibrium.npz")
         key = f"iprob{iprob}_zg{np.log10(z):.1f}"
-        label = f"iprob={iprob}, interp_mode={interp_mode}, Z={z:g}"
+        label = f"iprob={iprob}, interp_mode={interp_mode}, Z={z:g}, {ode_solver}"
 
         assert_rel_close(f"{label} nH", test["nH"], ref[f"{key}_nH"], nH_rtol)
         if iprob == 0:
@@ -201,9 +249,59 @@ def run_ncr_equilibrium(iprob, interp_mode, z, mpi=False):
         testutils.cleanup()
 
 
+def run_ncr_transient(start, ode_solver, mpi=False):
+    """Run iprob=0 of inputs/NCR_equilibrium_test.athinput from the transient case
+    start with ode_solver, stop it before equilibrium, and compare it with the
+    high-accuracy kokkos_BDF reference. This function is called by the CPU, MPI-CPU,
+    and GPU tests."""
+    testutils.skip_if_no_kokkos_kernels(ode_solver)
+    RUN = testutils.mpi_run if mpi else testutils.run
+
+    try:
+        grid = grids[0]
+        mb_nx1 = grid["mpi_nx1"] if mpi else grid["nx1"]
+        cli_args = [
+            f"mesh/nx1={grid['nx1']}",
+            f"meshblock/nx1={mb_nx1}",
+            "problem/iprob=0",
+            f"chemistry/ode_solver={ode_solver}",
+            transient_dt,
+            *transient_cases[start],
+        ]
+        results = RUN("inputs/NCR_equilibrium_test.athinput", cli_args)
+        assert results, f"NCR transient run failed for {start}, {ode_solver}."
+
+        test = load_output()
+        ref = np.load("../../test_suite/chemistry/data/ncr_equilibrium.npz")
+        key = f"transient_{start}"
+        label = f"transient {start}, {ode_solver}"
+
+        assert_rel_close(f"{label} nH", test["nH"], ref[f"{key}_nH"], nH_rtol)
+        rtol = transient_median_rtol[ode_solver]
+        # The reference keys, as for iprob=0
+        for field, ref_name in [("pok", "pok"), ("xH+", "xHII"), ("xH2", "xH2")]:
+            ref_field = ref[f"{key}_{ref_name}"]
+            mask = ref_field > transient_xH2_min if field == "xH2" else slice(None)
+            rel = np.median(np.abs(test[field][mask] / ref_field[mask] - 1.0))
+            assert rel <= rtol[field], (
+                f"{label} {field}: median relative difference {rel:.3e} > "
+                f"{rtol[field]:g}."
+            )
+    finally:
+        testutils.cleanup()
+
+
+@pytest.mark.parametrize("ode_solver", ode_solvers)
+@pytest.mark.parametrize("start", transient_cases.keys())
+def test_ncr_transient_gpu(start, ode_solver):
+    """GPU Test of the NCR time evolution against a high-accuracy solution."""
+    run_ncr_transient(start, ode_solver)
+
+
 @pytest.mark.parametrize("z", metallicities, ids=lambda z: f"Z{z:.3g}")
 @pytest.mark.parametrize("interp_mode", interp_modes)
 @pytest.mark.parametrize("iprob", [0, 1])
-def test_ncr_equilibrium_gpu(iprob, interp_mode, z):
+@pytest.mark.parametrize("ode_solver", ode_solvers)
+def test_ncr_equilibrium_gpu(ode_solver, iprob, interp_mode, z):
     """GPU Test for the NCR equilibrium test problem."""
-    run_ncr_equilibrium(iprob, interp_mode, z)
+    run_ncr_equilibrium(iprob, interp_mode, z, ode_solver)

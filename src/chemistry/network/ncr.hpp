@@ -24,6 +24,7 @@
 #include <iostream>
 #include <limits>
 #include <string_view>
+#include <utility>
 
 #include "athena.hpp"
 #include "chemistry/chemistry_utils.hpp"
@@ -404,62 +405,22 @@ class NCRNetwork {
       }
     }
 
-    // ----- Local state -----
-    // Floored abundances, for the rate coefficients only
-    const Real xH2 = FloorH2_(y_in(IH2));
-    const Real xH_plus = FloorHPlus_(y_in(IH_plus));
-    const Real xHI = Kokkos::fmax(1.0 - xH_plus - 2.0 * xH2, kTiny_);
+    const FlooredState s = Floor_(y_in);
     // Unfloored HI, for the linear source terms
     const Real xHI_src = 1.0 - y_in(IH_plus) - 2.0 * y_in(IH2);
 
-    // ----- Electrons and temperature -----
-    // T is fixed at T0_ in chem_only, else set by the internal energy
-    const Real E_ergs = y_in(IIE) * units_energy_density_cgs / n_H;
-    const ElectronSolution es =
-        SolveElectrons_(settings_, rad_, n_H, xH2, xH_plus, [&](const Real xe) {
-          return settings_.chem_only
-                     ? T0_
-                     : E_ergs / Thermo::CvCold(xH2, xHe, xe, gamma);
-        });
-    const Real T = es.T;
-    const Real lnT = es.lnT;
-    const Real ne = es.xe * n_H;
-    // Weight of the CIE side of the sigmoid, used only in [temp_hot0,
-    // temp_hot1)
-    const Real w_hot = (T >= settings_.temp_hot0 && T < settings_.temp_hot1)
-                           ? HotWeight_(settings_, T)
-                           : 0.0;
-
-    // ----- Rate coefficients, Tigress's HIIRates and H2Rates -----
-    const Real alpha_B = AlphaBHII_(settings_, T, lnT);
-    const Real k_coll_HI = CollIonHI_(settings_, T, lnT);
-    const Real xi_coll_H2 = CollDissH2_(n_H, T, lnT, xHI, xH2);
-    // H2 formation on grains, off above temp_hot1
-    const Real kgr =
-        (T < settings_.temp_hot1) ? KgrH2_(settings_, T, lnT) : 0.0;
-
-    // H+: collisional and cosmic ray ionization (xi_ph_HI = 0), radiative
-    // and grain recombination
-    const Real xi_cr_HI = rad_.xi_cr * (2.3 * xH2 + 1.5 * xHI);
-    const Real C_HII = k_coll_HI * ne + xi_cr_HI;
-    const Real D_HII = ne * alpha_B + n_H * GrainRecombHII_(settings_, rad_, ne,
-                                                            T, lnT, w_hot);
-
-    // H2: formation on grains, destruction by cosmic rays, photodissociation
-    // (xi_ph_H2 = 0) and collisional dissociation
-    const Real xi_cr_H2 = 2.0 * xi_cr_HI;
-    const Real C_H2 = kgr * n_H;
-    const Real D_H2 = 1.65 * xi_cr_H2 + rad_.xi_diss_h2 + xi_coll_H2;
+    const ElectronSolution es = SolveState_(y_in, s);
+    const RateCoeffs r = Rates_(es, s);
 
     // ----- Species -----
-    f(IH2) = (C_H2 * xHI_src - y_in(IH2) * D_H2) * units_time_cgs;
-    f(IH_plus) = (C_HII * xHI_src - y_in(IH_plus) * D_HII) * units_time_cgs;
+    f(IH2) = (r.C_H2 * xHI_src - y_in(IH2) * r.D_H2) * units_time_cgs;
+    f(IH_plus) = (r.C_HII * xHI_src - y_in(IH_plus) * r.D_HII) * units_time_cgs;
 
     // ----- Internal energy equation -----
     if (settings_.chem_only) {
       f(IIE) = 0.0;
     } else {
-      f(IIE) = Edot_(es, xHI, xH2, xH_plus, alpha_B, kgr, xi_coll_H2, w_hot);
+      f(IIE) = Edot_(es, s, r);
     }
 
     // Verify the results are finite and not NaN valued
@@ -476,6 +437,145 @@ class NCRNetwork {
                                          const vec_type& y_in,
                                          const mat_type& jac) const {
     chemistry::numerical_jacobian(*this, t, dt, y_in, jac);
+  }
+
+  // ----- Semi-implicit solver interface, see semi_implicit.hpp -----
+  /// UpdateSpecies<IH2> updates H2 and H+ together, so H+ is not listed
+  using UpdateOrder = std::integer_sequence<int, IH2>;
+
+  /// Species whose relative change limits the semi-implicit substep. Unlike
+  /// GOW17's trace ions, H+ carries the evolution in ionized and hot gas, and
+  /// the limiter skips it wherever it is near equilibrium
+  using StepLimitingSpecies = std::integer_sequence<int, IH2, IH_plus>;
+
+  /// The semi-implicit solver calls UpdateSpecies<IH2>
+  static constexpr bool custom_species_update = true;
+
+  /*!
+   * \brief The state of one semi-implicit substep, set by SetupNextStep
+   *
+   * \details x_e is the only algebraic abundance the solver needs: it is
+   * solved jointly with T once per call to SetupNextStep and then held
+   * fixed, as GOW17's ghost electrons are. The rate coefficients are in code
+   * units.
+   */
+  struct GhostSpecies {
+    Real xe;  ///< electron abundance per H
+    /// dx/dt = C x_HI - D x for H2 and H+, in code time units^-1
+    Real C_H2, D_H2, C_HII, D_HII;
+  };
+
+  /*!
+   * \brief Solve x_e jointly with T and compute the rate coefficients of the
+   * substep, as evaluate_function does
+   *
+   * \param y_in The current state
+   * \return GhostSpecies x_e and the rate coefficients
+   */
+  template <class vec_type>
+  KOKKOS_FUNCTION GhostSpecies SetupNextStep(const vec_type& y_in) const {
+    const FlooredState s = Floor_(y_in);
+    const ElectronSolution es = SolveState_(y_in, s);
+    const RateCoeffs r = Rates_(es, s);
+    GhostSpecies g;
+    g.xe = es.xe;
+    g.C_H2 = r.C_H2 * units_time_cgs;
+    g.D_H2 = r.D_H2 * units_time_cgs;
+    g.C_HII = r.C_HII * units_time_cgs;
+    g.D_HII = r.D_HII * units_time_cgs;
+    return g;
+  }
+
+  /*!
+   * \brief The internal energy equation at x_e of the substep
+   *
+   * \details T follows from the internal energy of y_in with x_e held at
+   * g.xe, so no x_e solve is needed. At the internal energy SetupNextStep saw
+   * this is the T of the joint solve and Edot equals f(IIE) of
+   * evaluate_function; at a perturbed energy it gives dEdot/de at fixed x_e,
+   * as Tigress's CalculateCoolingRates does.
+   *
+   * \param y_in The current state
+   * \param g The substep state from SetupNextStep
+   * \return Real dE/dt in code units
+   */
+  template <class vec_type>
+  KOKKOS_FUNCTION Real Edot(const vec_type& y_in, const GhostSpecies& g) const {
+    if (settings_.chem_only) {
+      return 0.0;
+    }
+    const FlooredState s = Floor_(y_in);
+    const Real E_ergs = y_in(IIE) * units_energy_density_cgs / n_H;
+    ElectronSolution es;
+    es.xe = g.xe;
+    es.T_raw = E_ergs / Thermo::CvCold(s.xH2, xHe, g.xe, gamma);
+    es.T = Kokkos::fmax(es.T_raw, kTempFloorRates_);
+    es.lnT = Kokkos::log(es.T);
+    return Edot_(es, s, Rates_(es, s));
+  }
+
+  /*!
+   * \brief The creation and destruction rates, used only by the
+   * semi-implicit step limiter since UpdateSpecies replaces the per-species
+   * update
+   *
+   * \details dx/dt = C x_HI - D x with x_HI = 1 - x_H+ - 2 x_H2 is written
+   * with the species' own share of x_HI moved into the destruction, so that
+   * both rates are non-negative and creation - y * destruction is the f of
+   * evaluate_function.
+   */
+  template <class vec_type>
+  KOKKOS_FUNCTION CDRates_t<neqs - 1> CDRates(const vec_type& y_in,
+                                              const GhostSpecies& g) const {
+    CDRates_t<neqs - 1> rates;
+    rates.creation(IH2) = g.C_H2 * Kokkos::fmax(1.0 - y_in(IH_plus), 0.0);
+    rates.destruction(IH2) = g.D_H2 + 2.0 * g.C_H2;
+    rates.creation(IH_plus) =
+        g.C_HII * Kokkos::fmax(1.0 - 2.0 * y_in(IH2), 0.0);
+    rates.destruction(IH_plus) = g.D_HII + g.C_HII;
+    return rates;
+  }
+
+  /*!
+   * \brief One backward-Euler step of H2 and H+ together, the 2x2 solve of
+   * Tigress's UpdateChemistry, with the rate coefficients of the substep
+   *
+   * \details With x_HI = 1 - x_H+ - 2 x_H2 the equations
+   *   dx_H2/dt = C_2 x_HI - D_2 x_H2,   dx_H+/dt = C_p x_HI - D_p x_H+
+   * are linear in (x_H2, x_H+), so the backward Euler step is a 2x2 linear
+   * solve. Cramer's rule, with x_HI^n = 1 - x_H+^n - 2 x_H2^n substituted,
+   * gives
+   *   det  = 1 + (2C_2 + D_2 + C_p + D_p) h + (2C_2 D_p + D_2 C_p + D_2 D_p) h^2
+   *   x_H+ = [x_H+^n (1 + (2C_2 + D_2 + C_p) h) + C_p h x_HI^n + C_p D_2 h^2]
+   *          / det
+   *   x_H2 = [x_H2^n (1 + (2C_2 + C_p + D_p) h) + C_2 h x_HI^n + C_2 D_p h^2]
+   *          / det
+   * Every term is non-negative for x_HI^n >= 0, so both abundances stay
+   * non-negative and H is conserved, x_HI >= 0, with no clamp. x_HI^n is
+   * floored at 0 for states that start over the H budget.
+   *
+   * \param y The state, updated in place
+   * \param y_n The state at the start of the substep
+   * \param g The substep state from SetupNextStep
+   * \param h The substep size
+   */
+  template <int K, class vec_type>
+  KOKKOS_FUNCTION void UpdateSpecies(const vec_type& y, const Real* y_n,
+                                     const GhostSpecies& g,
+                                     const Real h) const {
+    static_assert(K == IH2, "NCR updates H2 and H+ together, as IH2");
+    const Real C2 = g.C_H2, D2 = g.D_H2, Cp = g.C_HII, Dp = g.D_HII;
+    const Real x2 = y_n[IH2];
+    const Real xp = y_n[IH_plus];
+    const Real xHI = Kokkos::fmax(1.0 - xp - 2.0 * x2, 0.0);
+    const Real det = 1.0 + (2.0 * C2 + D2 + Cp + Dp) * h +
+                     (2.0 * C2 * Dp + D2 * Cp + D2 * Dp) * h * h;
+    y[IH_plus] =
+        (xp * (1.0 + (2.0 * C2 + D2 + Cp) * h) + Cp * h * xHI + Cp * D2 * h * h) /
+        det;
+    y[IH2] =
+        (x2 * (1.0 + (2.0 * C2 + Cp + Dp) * h) + C2 * h * xHI + C2 * Dp * h * h) /
+        det;
   }
 
  private:
@@ -500,6 +600,24 @@ class NCRNetwork {
     Real T_raw;  ///< temperature in K, before the rate floor
     Real T;      ///< temperature in K seen by the rates, >= kTempFloorRates_
     Real lnT;    ///< ln(T)
+  };
+
+  /// The abundances the rate coefficients see, see Floor_
+  struct FlooredState {
+    Real xH2;      ///< x_H2 in [1e-20, 0.5]
+    Real xH_plus;  ///< x_H+ in [1e-20, 1]
+    Real xHI;      ///< max(1 - x_H+ - 2 x_H2, 1e-20), from the floored values
+  };
+
+  /// The rate coefficients at one state, Tigress's HIIRates and H2Rates, in
+  /// cgs
+  struct RateCoeffs {
+    Real alpha_B;     ///< case B recombination of H+ in cm^3 s^-1
+    Real kgr;         ///< H2 formation on grains in cm^3 s^-1, 0 >= temp_hot1
+    Real xi_coll_H2;  ///< H2 collisional dissociation per H2 in s^-1
+    Real w_hot;       ///< HotWeight_ in [temp_hot0, temp_hot1), else 0
+    /// dx/dt = C x_HI - D x for H2 and H+, C and D in s^-1
+    Real C_H2, D_H2, C_HII, D_HII;
   };
 
   /// A temperature's row and fractional position on a rate table's grid
@@ -1121,6 +1239,67 @@ class NCRNetwork {
   }
 
   //-------------------------------------------------------------------------------------
+  // State and rate coefficients, shared by evaluate_function and the
+  // semi-implicit interface so that both integrate the same right hand side
+  /// The abundances as the rates see them: x_H2 and x_H+ floored at 1e-20,
+  /// as Tigress's state always is, and x_HI = max(1 - x_H+ - 2 x_H2, 1e-20)
+  template <class vec_type>
+  KOKKOS_INLINE_FUNCTION static FlooredState Floor_(const vec_type& y_in) {
+    FlooredState s;
+    s.xH2 = FloorH2_(y_in(IH2));
+    s.xH_plus = FloorHPlus_(y_in(IH_plus));
+    s.xHI = Kokkos::fmax(1.0 - s.xH_plus - 2.0 * s.xH2, kTiny_);
+    return s;
+  }
+
+  /// x_e solved jointly with T: T is fixed at T0_ in chem_only, else set by
+  /// the internal energy of y_in
+  template <class vec_type>
+  KOKKOS_INLINE_FUNCTION ElectronSolution
+  SolveState_(const vec_type& y_in, const FlooredState& s) const {
+    const Real E_ergs = y_in(IIE) * units_energy_density_cgs / n_H;
+    return SolveElectrons_(
+        settings_, rad_, n_H, s.xH2, s.xH_plus, [&](const Real xe) {
+          return settings_.chem_only
+                     ? T0_
+                     : E_ergs / Thermo::CvCold(s.xH2, xHe, xe, gamma);
+        });
+  }
+
+  /// The rate coefficients at x_e and T of es and the abundances of s
+  KOKKOS_INLINE_FUNCTION RateCoeffs Rates_(const ElectronSolution& es,
+                                           const FlooredState& s) const {
+    const Real T = es.T;
+    const Real lnT = es.lnT;
+    const Real ne = es.xe * n_H;
+    RateCoeffs r;
+    // Weight of the CIE side of the sigmoid, used only in [temp_hot0,
+    // temp_hot1)
+    r.w_hot = (T >= settings_.temp_hot0 && T < settings_.temp_hot1)
+                  ? HotWeight_(settings_, T)
+                  : 0.0;
+    r.alpha_B = AlphaBHII_(settings_, T, lnT);
+    const Real k_coll_HI = CollIonHI_(settings_, T, lnT);
+    r.xi_coll_H2 = CollDissH2_(n_H, T, lnT, s.xHI, s.xH2);
+    // H2 formation on grains, off above temp_hot1
+    r.kgr = (T < settings_.temp_hot1) ? KgrH2_(settings_, T, lnT) : 0.0;
+
+    // H+: collisional and cosmic ray ionization (xi_ph_HI = 0), radiative
+    // and grain recombination
+    const Real xi_cr_HI = rad_.xi_cr * (2.3 * s.xH2 + 1.5 * s.xHI);
+    r.C_HII = k_coll_HI * ne + xi_cr_HI;
+    r.D_HII = ne * r.alpha_B + n_H * GrainRecombHII_(settings_, rad_, ne, T,
+                                                     lnT, r.w_hot);
+
+    // H2: formation on grains, destruction by cosmic rays, photodissociation
+    // (xi_ph_H2 = 0) and collisional dissociation
+    const Real xi_cr_H2 = 2.0 * xi_cr_HI;
+    r.C_H2 = r.kgr * n_H;
+    r.D_H2 = 1.65 * xi_cr_H2 + rad_.xi_diss_h2 + r.xi_coll_H2;
+    return r;
+  }
+
+  //-------------------------------------------------------------------------------------
   // Cooling, in erg s^-1 H^-1
   /// Lyman alpha cooling, the Vrinceanu et al. (2014) refit of NCR, which
   /// differs from Thermo::CoolingLya's constants
@@ -1248,16 +1427,21 @@ class NCRNetwork {
    *
    * \param es The electron solution: x_e, T before and after the rate floor
    * and ln(T)
-   * \param alpha_B, kgr, xi_coll_H2 The rate coefficients
-   * evaluate_function already has
-   * \param w_hot HotWeight_ at T, used if temp_hot0 <= T < temp_hot1
+   * \param s The floored abundances
+   * \param r The rate coefficients at es and s; alpha_B, kgr, xi_coll_H2 and
+   * w_hot are used
    * \return Real dE/dt in code units
    */
-  KOKKOS_INLINE_FUNCTION Real Edot_(const ElectronSolution& es, const Real xHI,
-                                    const Real xH2, const Real xH_plus,
-                                    const Real alpha_B, const Real kgr,
-                                    const Real xi_coll_H2,
-                                    const Real w_hot) const {
+  KOKKOS_INLINE_FUNCTION Real Edot_(const ElectronSolution& es,
+                                    const FlooredState& s,
+                                    const RateCoeffs& r) const {
+    const Real xHI = s.xHI;
+    const Real xH2 = s.xH2;
+    const Real xH_plus = s.xH_plus;
+    const Real alpha_B = r.alpha_B;
+    const Real kgr = r.kgr;
+    const Real xi_coll_H2 = r.xi_coll_H2;
+    const Real w_hot = r.w_hot;
     const Real xe = es.xe;
     const Real T = es.T;
     const Real lnT = es.lnT;
