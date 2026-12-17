@@ -143,7 +143,7 @@ KOKKOS_INLINE_FUNCTION Real CIIRecombination(const Real T) {
 /*!
  * \brief Rate coefficient for H2 formation on dust grains with the
  * temperature dependence of Hollenbach & McKee (1979), taking Tgr2 = 0 and
- * renormalized to kgrH2_0 near 200 > T > 50 K. TIGRESS-NCR (Kim+23)
+ * renormalized to kgrH2_0 near 200 > T > 50 K. Tigris's NCR (Kim+23)
  * implementation. Shared by the GOW17 and NCR networks.
  *
  * \param T The temperature in K

@@ -1341,7 +1341,7 @@ class GOW17Network {
 
   //----------------------------------------------------------------------------------------
   /*!
-   * \brief H2 formation rate on dust grains. TIGRESS-NCR (Kim+23)
+   * \brief H2 formation rate on dust grains. Tigris's NCR (Kim+23)
    * implementation.
    *
    * \param T The temperature

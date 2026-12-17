@@ -1,12 +1,12 @@
 # AthenaXXX input file for the NCR thermal/chemical equilibrium test, used by
-# test_suite/chemistry/test_NCR_*.py. Ported from TIGRESS-NCR
+# test_suite/chemistry/test_NCR_*.py. Ported from Tigris's
 # inputs/photchem/athinput.photchem_equil. Each cell is an independent one-zone
 # problem: iprob=0 spans n_H, iprob=1 spans T at fixed n_H (needs
 # chemistry/NCR_chem_only=true). The tests set iprob, NCR_interp_mode, the
 # metallicities, and the grid on the command line. The mesh below is the iprob=0
 # grid, only the 100 compared cells, n_H = 10^-2 to 10^2.95; iprob=1 runs
-# TIGRESS's 161-cell T grid.
-# Hydro is frozen and there is no equilibrium pre-solve as in TIGRESS,
+# Tigris's 161-cell T grid.
+# Hydro is frozen and there is no equilibrium pre-solve as in Tigris,
 # equilibrium is reached by integrating for a long time; tlim and dt_max set
 # how long and in how many steps. One step of 1e5 is converged: doubling tlim
 # and taking 40 steps changes every compared value by < 2e-13 relative, and the

@@ -1,37 +1,37 @@
 """
 Test for chemistry using the NCR network: the thermal/chemical equilibrium test of
-Section 7.1 in Kim et al. 2023, ApJS 264, 10. Port of the TIGRESS-NCR regression test
+Section 7.1 in Kim et al. 2023, ApJS 264, 10. Port of Tigris's NCR regression test
 tst/regression/scripts/tests/photchem/equil.py, run for every interpolation mode
 (<chemistry>/NCR_interp_mode) and metallicity (Z_g = Z_d = Z) that it runs.
 
 - iprob=0, thermal and chemical equilibrium as a function of n_H, is compared with the
   unshielded reference solutions at a relative tolerance of 1e-2 (P/k_B, x_H+, x_H2),
-  for n_H < 1e3 cm^-3 as TIGRESS does. Only those 100 rows of TIGRESS's 161-row grid
+  for n_H < 1e3 cm^-3 as Tigris does. Only those 100 rows of Tigris's 161-row grid
   are run, n_H = 10^-2 to 10^2.95 cm^-3 in 0.05 dex, which also skips the
-  Hopf-unstable cell at n_H = 10^5.65 cm^-3 (see docs/Chemistry.md). TIGRESS's
+  Hopf-unstable cell at n_H = 10^5.65 cm^-3 (see docs/Chemistry.md). Tigris's
   iprob=0 checks of x_e (rEL) and of the heating/cooling balance are not ported:
   AthenaK does not output x_e, T, or the rates, and at iprob=0, where T is unknown,
   x_e cannot be recovered from the pressure.
 - transient: iprob=0 at Z = 1 and NCR_interp_mode = 1, stopped partway to equilibrium
   and compared with a high-accuracy kokkos_BDF solution, to check the time evolution
-  and not only the fixed point. "cold" starts at TIGRESS's T/mu = 1e3 K and stops at
+  and not only the fixed point. "cold" starts at Tigris's T/mu = 1e3 K and stops at
   t = 1; "hot" starts at T/mu = 1e6 K, so the gas first cools through the CIE (hot
   electron) branch, and stops at t = 0.5. Both take hydro-like steps of 1e-2, and the
   median relative error over the cells is compared, see transient_median_rtol.
 - iprob=1, chemical equilibrium as a function of T at n_H = 1 cm^-3, is compared with
-  the TIGRESS exact-mode (NCR_interp_mode = 0) solution at TIGRESS's per-mode
+  the Tigris exact-mode (NCR_interp_mode = 0) solution at Tigris's per-mode
   tolerances (x_HI, x_H2, x_e). x_e is not an AthenaK output, so it is recovered from
   the pressure: P = n_H k_B T (1.1 + x_e - x_H2) with the target T.
 
 The reference data, test_suite/chemistry/data/ncr_equilibrium.npz, is in physical units:
-  - iprob=0: tigress-ncr tst/regression/data/ref_photchem_solutions/
+  - iprob=0: Tigris tst/regression/data/ref_photchem_solutions/
     noshld_zg{log10 Z}_zd{log10 Z}_chi0.0_xi0.00.txt, the first 100 rows,
     keys iprob0_zg{log10 Z:.1f}_{nH, pok, xH2, xHII, xe} (xe is stored but not
     compared)
-  - iprob=1: a converged rerun of TIGRESS-NCR (commit
+  - iprob=1: a converged rerun of Tigris's NCR implementation (commit
     118ffe56acd7712ace476e1e687a234a96fd5577) photchem_equil, built with
     `configure.py -ncr --prob=photchem_equil` and run with equil.py's arguments and
-    interp_mode=0. TIGRESS's stored photchem_equil_iprob1_*.tab references are not
+    interp_mode=0. Tigris's stored photchem_equil_iprob1_*.tab references are not
     converged: SolveToEquilibrium stops once the elapsed time reaches the dt = 1e5 the
     problem generator passes, while the lagged-x_e iteration is still moving, leaving
     x_e off by up to 5-8e-4 at Z >= 1, 4e-3 at Z = 0.1, and 1e-2 at Z = 0.01 (x_H+
@@ -43,7 +43,7 @@ The reference data, test_suite/chemistry/data/ncr_equilibrium.npz, is in physica
     changes of ~1e-12, stable to 4e6 iterations. The output,
     photchem_equil_exact_iprob1_zg{log10 Z}_zd{log10 Z}.block0.out1.00000.tab, is
     converted with n_H = rho * density_to_nh and P/k_B = press * pressure_cgs / k_B in
-    TIGRESS's ism units (m_H = 1.6738234e-24, k_B = 1.38065e-16, mu_H = 1.4) and the
+    Tigris's ism units (m_H = 1.6738234e-24, k_B = 1.38065e-16, mu_H = 1.4) and the
     target temperatures T = 10^(1 + 7 k / 160), keys
     iprob1_zg{log10 Z:.1f}_{T_target, nH, pok, xHI, xH2, xe}
   - transient: this AthenaK's kokkos_BDF, run_ncr_transient's arguments with
@@ -75,13 +75,13 @@ temp_hot1 = 3.5e4  # <chemistry>/NCR_temp_hot1
 
 ode_solvers = ["kokkos_BDF", "semi_implicit"]
 
-# The metallicities and interpolation modes TIGRESS tests
+# The metallicities and interpolation modes Tigris tests
 metallicities = [0.01, 0.1, 1.0, 10.0**0.5]
 interp_modes = [0, 1, 2, 3]  # exact, log-log, NQT2, NQT1
 
-# iprob=0 relative tolerance, as TIGRESS
+# iprob=0 relative tolerance, as Tigris
 iprob0_rtol = 1e-2
-# iprob=1 relative tolerances per interp_mode, as TIGRESS (equil.py tol_exact,
+# iprob=1 relative tolerances per interp_mode, as Tigris (equil.py tol_exact,
 # tol_loglog, tol_nqt2, tol_nqt1), against the exact-mode reference
 iprob1_rtol = {
     0: {"xHI": 2e-4, "xH2": 2e-4, "xe": 3e-4},
@@ -111,7 +111,7 @@ transient_dt = "time/dt_max=1e-2"
 # Largest median over the cells of |test / ref - 1| against the high-accuracy reference,
 # per field. The median, not the maximum: from the hot start, semi_implicit over-cools
 # by up to ~70% in the ~15 cells around n_H = 0.05 cm^-3 where H ionizes within one
-# substep while the energy step still sees the neutral gas's HI cooling, as TIGRESS's
+# substep while the energy step still sees the neutral gas's HI cooling, as Tigris's
 # subcycling solver does, and there its error depends on which substep limit happens to
 # be active, so it differs between CPU and GPU. A broken update shifts every cell. x_H2 is
 # only compared where the reference is above 1e-8; in hot gas it decays to round-off.
@@ -123,8 +123,8 @@ transient_median_rtol = {
 transient_xH2_min = 1e-8
 # The grid of each iprob, as command line overrides of the mesh of
 # inputs/NCR_equilibrium_test.athinput. iprob=0 runs the input's n_H grid, only the
-# compared rows, n_H < 1e3 cm^-3: the first 100 rows of TIGRESS's grid, n_H = 10^-2
-# to 10^2.95 in 0.05 dex. iprob=1 runs TIGRESS's full 161-row T grid. mpi_nx1 is the
+# compared rows, n_H < 1e3 cm^-3: the first 100 rows of Tigris's grid, n_H = 10^-2
+# to 10^2.95 in 0.05 dex. iprob=1 runs Tigris's full 161-row T grid. mpi_nx1 is the
 # MeshBlock size of the MPI tests, which divides nx1 into at least as many MeshBlocks
 # (20 and 23) as MPI ranks
 grids = {
@@ -135,7 +135,7 @@ grids = {
     },
     1: {"nx1": 161, "mpi_nx1": 7, "args": ["chemistry/NCR_chem_only=true"]},
 }
-# The n_H grid must match the reference, as TIGRESS checks
+# The n_H grid must match the reference, as Tigris checks
 nH_rtol = 1e-8
 # Above temp_hot1 the reference x_H2 is a 2^-58 round-off artifact and AthenaK's H2
 # decays rather than being zeroed, so there x_H2 is only checked to be negligible
@@ -178,7 +178,7 @@ def load_output():
 
 def run_ncr_equilibrium(iprob, interp_mode, z, ode_solver, mpi=False):
     """Run inputs/NCR_equilibrium_test.athinput with the given iprob, NCR_interp_mode,
-    metallicity Z = Z_g = Z_d, and ODE solver, and compare it with the TIGRESS reference
+    metallicity Z = Z_g = Z_d, and ODE solver, and compare it with the Tigris reference
     solution. Both solvers' fixed points are the exact equilibrium, so they share the
     tolerances; see equilibrium_steps. This function is called by the CPU, MPI-CPU, and
     GPU tests."""
@@ -196,7 +196,7 @@ def run_ncr_equilibrium(iprob, interp_mode, z, ode_solver, mpi=False):
             f"chemistry/ode_solver={ode_solver}",
             *equilibrium_steps[ode_solver],
             f"chemistry/NCR_interp_mode={interp_mode}",
-            # Formatted as TIGRESS's equil.py did when making the reference
+            # Formatted as Tigris's equil.py did when making the reference
             f"chemistry/NCR_Z_g={z:f}",
             f"chemistry/NCR_Z_d={z:f}",
         ]

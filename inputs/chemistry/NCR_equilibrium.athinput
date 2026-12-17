@@ -1,18 +1,18 @@
 # AthenaXXX input file for the NCR thermal/chemical equilibrium problem. Ported from
-# TIGRESS-NCR inputs/photchem/athinput.photchem_equil. Each cell is an independent
+# Tigris's inputs/photchem/athinput.photchem_equil. Each cell is an independent
 # one-zone problem:
 #   iprob=0: thermal and chemical equilibrium as a function of n_H
 #   iprob=1: chemical equilibrium as a function of T at fixed n_H, which needs
 #            <chemistry>/NCR_chem_only = true and radiation_integrator = constant
 # e.g. ./athena -i NCR_equilibrium.athinput problem/iprob=1 chemistry/NCR_chem_only=true
-# Hydro is frozen. Unlike TIGRESS there is no equilibrium pre-solve, equilibrium is
+# Hydro is frozen. Unlike Tigris there is no equilibrium pre-solve, equilibrium is
 # reached by integrating for a long time; tlim and dt_max set how long and in how
 # many steps. iprob=0 also runs with radiation_integrator = six_ray, e.g. with a
 # one-sided field radiation_G0 = 0, radiation_G0_inner_x1 = 1, but then the cells
 # shield each other and are no longer independent one-zone problems.
 #
 # iprob=0 runs only n_H <= 10^2.95, log10 n_H = -2 to 2.95 in 100 cells, the cells
-# the automated test compares. TIGRESS's full grid, log10 n_H = -2 to 6 in 161
+# the automated test compares. Tigris's full grid, log10 n_H = -2 to 6 in 161
 # cells, has a cell at log10 n_H = 5.65 in a Hopf-unstable window (see the NCR
 # Equilibrium test in docs/Chemistry.md), and Kokkos Kernels' BDFSolve has no step
 # cap, so that cell can take a very long time. To run the full grid anyway:

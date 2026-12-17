@@ -731,11 +731,11 @@ class Thermo {
    * \brief Cooling by H2 rotational and vibrational lines from Moseley et al.
    * (2021). Collisional species: HI, H2, He, and e. Doesn't include H+ and
    * assumes a constant xe = 1.6e-4 and an ortho to para ratio of 0.7. Ported
-   * from Athena++'s Thermo::CoolingH2_M21, which JGK implemented for
-   * TIGRESS-NCR.
+   * from Athena++'s Thermo::CoolingH2_M21, which JGK wrote for
+   * Tigris's NCR implementation.
    *
    * \details exp(-2/T3) and exp(-4/T3) are computed as powers of exp(-1/T3),
-   * algebraically identical to Athena++ and exactly as TIGRESS-NCR's
+   * algebraically identical to Athena++ and exactly as Tigris's
    * NCRRates::CoolingH2Rovib does, which saves two transcendentals.
    *
    * \param xH2 nH2 / nH

@@ -7,7 +7,7 @@
 //========================================================================================
 //! \file ncr_cie_table.hpp
 //  \brief The collisional ionization equilibrium (CIE) cooling and electron
-//  abundance table of the NCR network, embedded from TIGRESS-NCR's
+//  abundance table of the NCR network, embedded from Tigris's
 //  inputs/tables/tigress_coolftn_ncr.txt (Kim et al. 2023, ApJS 264, 10)
 
 #include "athena.hpp"
@@ -16,21 +16,21 @@ namespace chemistry {
 //! \class NCRCIETable
 //  \brief CIE cooling functions and electron abundances of He and metals
 //
-//  \details The table is a port of Tigress's NCRCoolFtnTable (ncr_rates.hpp),
+//  \details The table is a port of Tigris's NCRCoolFtnTable (ncr_rates.hpp),
 //  which reads tigress_coolftn_ncr.txt at run time into a OneDTable. Here the
 //  data are embedded instead, so there is no run-time file I/O.
 //
 //  Source: tigress_coolftn_ncr.txt has 251 rows uniform in log10 T from 4
 //  to 9, with the columns logT, Lambda_H, Lambda_He, Lambda_metal, xe_He,
 //  xe_metal, xi_He, xi_metal, xi_mui_He and xi_mui_metal. Only Lambda_He
-//  through xe_metal are kept: Lambda_H is only used by Tigress's
+//  through xe_metal are kept: Lambda_H is only used by Tigris's
 //  cool_hyd_cie_flag option and the xi columns only by its cosmic-ray
 //  coupling, neither of which is ported.
 //
 //  Values: LogData() holds log10 of each kept entry, computed once by a
-//  generator script with the same parsing as Tigress OneDTable::LoadASCIITable
+//  generator script with the same parsing as Tigris OneDTable::LoadASCIITable
 //  and printed with %.17g, so each value round-trips exactly in double
-//  precision. As in Tigress InterpTable1D::SetLogData (interp_table.cpp),
+//  precision. As in Tigris InterpTable1D::SetLogData (interp_table.cpp),
 //  entries below 1000*DBL_MIN are floored to log10(1000*DBL_MIN) (none of the
 //  kept columns has such an entry).
 //
@@ -42,15 +42,15 @@ namespace chemistry {
 //
 //  Lookup: Locate() finds the row of T once, and Interpolate() reads a column
 //  there, so that columns read at the same T share log10(T). Together they
-//  reproduce Tigress InterpTable1D::LogInterpolate, i.e. linear interpolation
+//  reproduce Tigris InterpTable1D::LogInterpolate, i.e. linear interpolation
 //  of log10(value) in log10 T with the truncated row index of the uniform
-//  grid. Below log_T_min it clamps to the first row (Tigress stops with an
+//  grid. Below log_T_min it clamps to the first row (Tigris stops with an
 //  error, SetLowerExtrapolation(false)). Above log_T_max it extrapolates the
-//  last interval linearly in log space, as Tigress does with
+//  last interval linearly in log space, as Tigris does with
 //  SetUpperExtrapolation(true).
 class NCRCIETable {
  public:
-  /// Columns kept from the Tigress table
+  /// Columns kept from the Tigris table
   enum : int { iLambdaHe, iLambdaMetal, iXeHe, iXeMetal, n_cols };
   /// Number of rows, uniform in log10 T
   static constexpr int n_T = 251;
@@ -67,10 +67,10 @@ class NCRCIETable {
 
   /*!
    * \brief The position of temperature T on the uniform log10 T grid: the
-   * fractional row index and truncated row of Tigress LogInterpolate (O(1)).
-   * Clamps below log_T_min (Tigress errors there). Above log_T_max the row is
+   * fractional row index and truncated row of Tigris LogInterpolate (O(1)).
+   * Clamps below log_T_min (Tigris errors there). Above log_T_max the row is
    * the last interval, so Interpolate extrapolates it linearly in log space
-   * (as Tigress OneDTable with SetUpperExtrapolation(true)).
+   * (as Tigris OneDTable with SetUpperExtrapolation(true)).
    *
    * \param T The temperature in K
    * \return Point The row and fractional row index of T
@@ -98,7 +98,7 @@ class NCRCIETable {
    * \param col The column, one of iLambdaHe, iLambdaMetal, iXeHe or iXeMetal
    * \param p The temperature's position, from Locate
    * \return Real The Lambda columns are in erg cm^3 s^-1 and the xe columns are
-   * per H, as in the Tigress table
+   * per H, as in the Tigris table
    */
   KOKKOS_INLINE_FUNCTION static Real Interpolate(const int col,
                                                  const Point& p) {
@@ -110,11 +110,11 @@ class NCRCIETable {
   }
 
  private:
-  /// Rows per unit log10 T, Tigress's x1norm_
+  /// Rows per unit log10 T, Tigris's x1norm_
   static constexpr Real x_norm_ = (n_T - 1) / (log_T_max - log_T_min);
 
   /// log10 of the table, row-major [n_T][n_cols]; zeros floored to
-  /// log10(1000*DBL_MIN) exactly as Tigress SetLogData
+  /// log10(1000*DBL_MIN) exactly as Tigris SetLogData
   KOKKOS_INLINE_FUNCTION static const Real* LogData() {
     static constexpr Real table[n_T * n_cols] = {
         // log10 T = 4.00

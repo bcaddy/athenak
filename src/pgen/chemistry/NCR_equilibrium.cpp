@@ -5,7 +5,7 @@
 //========================================================================================
 //! \file NCR_equilibrium.cpp
 //! \brief Problem generator for the NCR thermal and chemical equilibrium tests.
-//! Port of the TIGRESS-NCR photchem_equil problem generator, see Section 7.1 in
+//! Port of Tigris's photchem_equil problem generator, see Section 7.1 in
 //! Kim et al. 2023, ApJS 264, 10. Each cell is an independent one-zone problem
 //! along x1:
 //!   - iprob=0: thermal and chemical equilibrium as a function of n_H, which is
@@ -14,7 +14,7 @@
 //!   - iprob=1: chemical equilibrium at a fixed temperature, log-spaced from
 //!     10^log_Tgas_min to 10^log_Tgas_max at n_H = nH. Requires
 //!     <chemistry>/NCR_chem_only = true, which pins the temperature
-//! Unlike TIGRESS there is no equilibrium pre-solve, equilibrium is reached by
+//! Unlike Tigris there is no equilibrium pre-solve, equilibrium is reached by
 //! integrating for a long time.
 
 #include <iostream>
@@ -36,7 +36,7 @@
 //! \brief Problem Generator for the NCR equilibrium tests. The position along
 //! the log-spaced grid comes from the global cell index, computed from the cell
 //! center, so that runs with any number of MeshBlocks or MPI ranks have the
-//! same initial conditions as TIGRESS's single block. All cells start with
+//! same initial conditions as Tigris's single block. All cells start with
 //! x_H+ = 0.01 and x_H2 = 0 at rest.
 
 void ProblemGenerator::NCREquilibrium(ParameterInput* pin, const bool restart) {
@@ -122,13 +122,13 @@ void ProblemGenerator::NCREquilibrium(ParameterInput* pin, const bool restart) {
   const Real n_H_to_d = hydrogen_mass_cgs * mu_H / density_cgs;
   const Real gamma = pmbp->phydro->peos->eos_data.gamma;
 
-  // Initial abundances, as TIGRESS
+  // Initial abundances, as Tigris
   const Real xH_plus_init = 0.01;
   const Real xH2_init = 0.0;
 
-  // Initial T/mu for iprob=0, in K. TIGRESS sets P = rho k_B (T/mu) / m_H with
+  // Initial T/mu for iprob=0, in K. Tigris sets P = rho k_B (T/mu) / m_H with
   // rho = mu_H m_H n_H, i.e. its own mu convention rather than AthenaK's
-  // temperature_cgs. It only sets the starting point. TIGRESS's value, 1e3 K,
+  // temperature_cgs. It only sets the starting point. Tigris's value, 1e3 K,
   // is the default; the transient tests also start hot
   const Real Tgas_mu_init =
       pin->GetOrAddReal("problem", "Tgas_mu_init", 1.0e3);

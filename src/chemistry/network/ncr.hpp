@@ -7,14 +7,15 @@
 //========================================================================================
 //! \file ncr.hpp
 //  \brief The NCR photochemistry network, the reduced H/C/O network of
-//  TIGRESS-NCR (Kim et al. 2023, ApJS 264, 10), ported from tigress-ncr
-//  src/photchem/ncr_rates.hpp and ncr_solver.hpp
+//  Kim et al. (2023, ApJS 264, 10), ported from its implementation in Tigris
+//  (src/photchem/ncr_rates.hpp and ncr_solver.hpp)
 //
 //  The ODE state is x_H2, x_H+ and the internal energy. x_e is not evolved: it
 //  is solved jointly with T inside every evaluation of the right hand side.
-//  Only Tigress's default code paths are ported, except that background H2
+//  Only Tigris's default code paths are ported, except that background H2
 //  photodissociation is always on (h2_diss_bg_flag = true). See
-//  docs/Chemistry.md, "Differences from TIGRESS NCR", for every deviation.
+//  docs/Chemistry.md, "Differences from the NCR implementation in Tigris",
+//  for every deviation.
 
 #include <algorithm>
 #include <array>
@@ -74,7 +75,7 @@ struct NCRSettings {
 };
 
 /*!
- * \brief The class for the NCR network of TIGRESS-NCR (Kim et al. 2023).
+ * \brief The class for the NCR network (Kim et al. 2023), as implemented in Tigris.
  *
  * \details The ODE variables are x_H2, x_H+ and the internal energy, as for
  * every network, see GOW17Network. x_HI follows from conservation. C+, CO,
@@ -84,7 +85,7 @@ struct NCRSettings {
  *
  * Radiation bands. The bands are chosen so that the existing radiation
  * functors give NCR's fields without change:
- *   - iph_LW: dust-attenuated LW, Tigress's chi_lw. Also chi_co, which is
+ *   - iph_LW: dust-attenuated LW, Tigris's chi_lw. Also chi_co, which is
  *     dust-attenuated only (Kim+23 section 3.2.1).
  *   - iph_H2: LW times the H2 self-shielding factor, chi_h2.
  *   - iph_C: LW times the CI shielding factor, chi_ci.
@@ -257,7 +258,7 @@ class NCRNetwork {
   }
 
   /*!
-   * \brief Allocate and fill the rate tables on the device (Tigress's
+   * \brief Allocate and fill the rate tables on the device (Tigris's
    * BuildTables) by evaluating the exact rate functions, so that every mode
    * shares one formula. A no-op in the exact mode. Public since nvcc requires
    * the function enclosing a KOKKOS_LAMBDA to be.
@@ -370,7 +371,7 @@ class NCRNetwork {
   /*!
    * \brief chem_only hook, run before y is written back: set the internal
    * energy so that the temperature stays T0_ with the new abundances, as
-   * Tigress's chem_only UpdateTemperature does with the pressure. Returns
+   * Tigris's chem_only UpdateTemperature does with the pressure. Returns
    * immediately unless <chemistry>/NCR_chem_only is true
    */
   KOKKOS_FUNCTION void PostSolve() {
@@ -388,7 +389,7 @@ class NCRNetwork {
    * \brief Computes `f` using the values in `y_in`
    *
    * \details The rate coefficients see a floored copy of the state: x_H2 and
-   * x_H+ floored at 1e-20, as Tigress's state always is, and x_HI =
+   * x_H+ floored at 1e-20, as Tigris's state always is, and x_HI =
    * max(1 - x_H+ - 2 x_H2, 1e-20). The linear source terms use the unfloored
    * x_HI = 1 - x_H+ - 2 x_H2 instead, in GOW17's `creation - y_in *
    * destruction` form, so that f is smooth for the numerical Jacobian even
@@ -493,7 +494,7 @@ class NCRNetwork {
    * g.xe, so no x_e solve is needed. At the internal energy SetupNextStep saw
    * this is the T of the joint solve and Edot equals f(IIE) of
    * evaluate_function; at a perturbed energy it gives dEdot/de at fixed x_e,
-   * as Tigress's CalculateCoolingRates does.
+   * as Tigris's CalculateCoolingRates does.
    *
    * \param y_in The current state
    * \param g The substep state from SetupNextStep
@@ -538,7 +539,7 @@ class NCRNetwork {
 
   /*!
    * \brief One backward-Euler step of H2 and H+ together, the 2x2 solve of
-   * Tigress's UpdateChemistry, with the rate coefficients of the substep
+   * Tigris's UpdateChemistry, with the rate coefficients of the substep
    *
    * \details With x_HI = 1 - x_H+ - 2 x_H2 the equations
    *   dx_H2/dt = C_2 x_HI - D_2 x_H2,   dx_H+/dt = C_p x_HI - D_p x_H+
@@ -609,7 +610,7 @@ class NCRNetwork {
     Real xHI;      ///< max(1 - x_H+ - 2 x_H2, 1e-20), from the floored values
   };
 
-  /// The rate coefficients at one state, Tigress's HIIRates and H2Rates, in
+  /// The rate coefficients at one state, Tigris's HIIRates and H2Rates, in
   /// cgs
   struct RateCoeffs {
     Real alpha_B;     ///< case B recombination of H+ in cm^3 s^-1
@@ -661,7 +662,7 @@ class NCRNetwork {
   static constexpr Real kTempHI_ = 3.0e3;
   /// H2 collisional dissociation only above this, in K
   static constexpr Real kTempCollDissH2_ = 7.0e2;
-  /// eV in erg, Tigress's Constants::electron_volt_cgs
+  /// eV in erg, Tigris's Constants::electron_volt_cgs
   static constexpr Real kEv_ = 1.60218e-12;
   /// Corrects terms computed with Thermo's eV_ = 1.602e-12 erg to kEv_
   static constexpr Real kEvRatio_ = kEv_ / Thermo::eV_;
@@ -674,7 +675,7 @@ class NCRNetwork {
   static constexpr Real kXiDissH2Isrf_ = 5.7e-11;
   /// Maximum free electron abundance per H, in GetxeMol_
   static constexpr Real kxELMax_ = 1.2006199779862501;
-  /// Floor on tabulated rates before their log, Tigress's SetLogData floor
+  /// Floor on tabulated rates before their log, Tigris's SetLogData floor
   static constexpr Real kRateFloor_ = 1000 * std::numeric_limits<Real>::min();
 
   // Natural logs, so that powers and logs of scaled temperatures reuse lnT.
@@ -689,7 +690,7 @@ class NCRNetwork {
   /// the free-free Gaunt factor fit of Draine (2011) eq. 10.12
   static constexpr Real kLnInvTGff_ = -1.24339595035581691e1;
 
-  // ----- Rate tables, Tigress's grids -----
+  // ----- Rate tables, Tigris's grids -----
   enum : int { kInterpExact, kInterpLogLog, kInterpNqt2, kInterpNqt1 };
   /// Full-range grid, alpha_B,HII and k_coll,HI, active at all T
   static constexpr Real kLogTMin_ = 1.0;  // log10(10 K)
@@ -768,7 +769,7 @@ class NCRNetwork {
   }
 
   /*!
-   * \brief The row and fraction of T on a table's grid. As Tigress, the row
+   * \brief The row and fraction of T on a table's grid. As Tigris, the row
    * is clamped to [0, n_tab - 2] but the fraction isn't, so lookups outside
    * the grid extrapolate linearly from the end intervals
    */
@@ -904,7 +905,7 @@ class NCRNetwork {
   //-------------------------------------------------------------------------------------
   // Helpers
   /// The cell's radiation fields from the radiation functor's bands,
-  /// Tigress's SetRadiationAndCosmicRayVariables without its local shielding
+  /// Tigris's SetRadiationAndCosmicRayVariables without its local shielding
   KOKKOS_INLINE_FUNCTION static RadFields MakeRadFields_(
       const RegisterArray<Real, n_freq>& rad) {
     const Real chi_lw = rad[iph_LW];
@@ -939,7 +940,7 @@ class NCRNetwork {
   }
 
   /// Weight of the CIE side of the sigmoid between temp_hot0 and temp_hot1,
-  /// Tigress's wgt2
+  /// Tigris's wgt2
   KOKKOS_INLINE_FUNCTION static Real HotWeight_(const NCRSettings& s,
                                                 const Real T) {
     const Real T_mid = 0.5 * (s.temp_hot0 + s.temp_hot1);
@@ -951,7 +952,7 @@ class NCRNetwork {
   // Chemistry rates
   /*!
    * \brief Grain-assisted recombination of H+, Weingartner & Draine (2001),
-   * the alpha_gr of Tigress's HIIRates: blended out by the sigmoid between
+   * the alpha_gr of Tigris's HIIRates: blended out by the sigmoid between
    * temp_hot0 and temp_hot1 and zero above
    *
    * \param w_hot HotWeight_ at T, used if temp_hot0 < T < temp_hot1
@@ -973,11 +974,11 @@ class NCRNetwork {
 
   /*!
    * \brief H2 collisional dissociation by HI and H2, Glover & Mac Low
-   * (2007), Tigress's GetCollDissRateH2. The critical density uses NCR's
+   * (2007), Tigris's GetCollDissRateH2. The critical density uses NCR's
    * 2*xH2/ncr_H2, which differs from GOW17's
    *
    * \details 10^(log10(a)*w) is computed as exp(ln(a)*w), algebraically
-   * identical to Tigress
+   * identical to Tigris
    *
    * \return Real The destruction rate per H2 in s^-1, zero at and below 700 K
    */
@@ -1000,7 +1001,7 @@ class NCRNetwork {
   }
 
   /*!
-   * \brief Equilibrium C+ abundance, Tigress's GetxCII: CR, photo and
+   * \brief Equilibrium C+ abundance, Tigris's GetxCII: CR, photo and
    * CR-induced photoionization against radiative, grain-assisted and
    * C+ + H2 recombination
    *
@@ -1030,7 +1031,7 @@ class NCRNetwork {
   }
 
   /*!
-   * \brief Electrons from molecular ions, Tigress's GetxeMol
+   * \brief Electrons from molecular ions, Tigris's GetxeMol
    *
    * \return Real The electron abundance per H from molecular ions
    */
@@ -1055,7 +1056,7 @@ class NCRNetwork {
 
   /*!
    * \brief The factor 1 / (1 + n_crit^2 / n_H^2) of the equilibrium CO
-   * abundance, Tigress's CalculateCOAbundance, which depends only on the
+   * abundance, Tigris's CalculateCOAbundance, which depends only on the
    * cell's density and radiation
    *
    * \return Real The factor, in [0, 1]
@@ -1064,7 +1065,7 @@ class NCRNetwork {
                                                     const RadFields& rad,
                                                     const Real nH) {
     const Real ncrit_exp = Kokkos::pow(rad.chi_co, ONE_3RD);
-    // At xi_cr = 0 Tigress's form is inf * 0 = NaN. Use its limit there,
+    // At xi_cr = 0 Tigris's form is inf * 0 = NaN. Use its limit there,
     // ncrit ~ xi_cr^(1 - 2 chi_co^(1/3)), which is 0 or +inf
     if (rad.xi_cr == 0.0) {
       return (ncrit_exp < 0.5) ? 1.0 : 0.0;
@@ -1077,7 +1078,7 @@ class NCRNetwork {
   }
 
   /*!
-   * \brief Equilibrium CO abundance, Tigress's CalculateCOAbundance
+   * \brief Equilibrium CO abundance, Tigris's CalculateCOAbundance
    *
    * \param co_ncrit_fac CONcritFactor_ of the cell
    * \return Real The CO abundance per H
@@ -1153,7 +1154,7 @@ class NCRNetwork {
   }
 
   /*!
-   * \brief The electron abundance x_e = F(x_e, T), Tigress's
+   * \brief The electron abundance x_e = F(x_e, T), Tigris's
    * CalculateFreeElectron, solved jointly with the temperature T(x_e), e.g.
    * E / C_v(x_e) or a fixed temperature
    *
@@ -1167,7 +1168,7 @@ class NCRNetwork {
    *   - hot: bracket [x_H+, F(x_H+)].
    * The discontinuity at temp_hot0 is resolved deterministically: the cold
    * solution if its T < temp_hot0, otherwise the hot one. At a fixed T, T
-   * alone picks the branch, as Tigress, and the hot solve returns F(x_H+).
+   * alone picks the branch, as Tigris, and the hot solve returns F(x_H+).
    *
    * \tparam TempRaw A functor of x_e giving the temperature in K before the
    * rate floor
@@ -1242,7 +1243,7 @@ class NCRNetwork {
   // State and rate coefficients, shared by evaluate_function and the
   // semi-implicit interface so that both integrate the same right hand side
   /// The abundances as the rates see them: x_H2 and x_H+ floored at 1e-20,
-  /// as Tigress's state always is, and x_HI = max(1 - x_H+ - 2 x_H2, 1e-20)
+  /// as Tigris's state always is, and x_HI = max(1 - x_H+ - 2 x_H2, 1e-20)
   template <class vec_type>
   KOKKOS_INLINE_FUNCTION static FlooredState Floor_(const vec_type& y_in) {
     FlooredState s;
@@ -1336,7 +1337,7 @@ class NCRNetwork {
     return c_ff + c_rec;
   }
 
-  /// Nebular metal line cooling, Tigress's CoolingNeb
+  /// Nebular metal line cooling, Tigris's CoolingNeb
   KOKKOS_INLINE_FUNCTION static Real CoolingNeb_(const Real xe, const Real xHII,
                                                  const Real nH, const Real T,
                                                  const Real lnT,
@@ -1364,7 +1365,7 @@ class NCRNetwork {
 
   /*!
    * \brief Cooling by metals, nebular lines and recombination on PAHs,
-   * Tigress's CoolingOther. C+, CO, CI, OI and O+ are in equilibrium
+   * Tigris's CoolingOther. C+, CO, CI, OI and O+ are in equilibrium
    */
   KOKKOS_INLINE_FUNCTION Real CoolingOther_(const ElectronSolution& es,
                                             const Real xHI, const Real xH2,
@@ -1397,7 +1398,7 @@ class NCRNetwork {
       k_CI = ColdThreeLevelRates_(settings_, p, kTabCI_);
     }
 
-    // xCI >= 1e-20, so its cooling is always on, as in Tigress
+    // xCI >= 1e-20, so its cooling is always on, as in Tigris
     const Real c_CI = Thermo::CoolingThreeLevel_(k_CI, Thermo::CI_atom_, xCI,
                                                  nHI, nH2, ne, T);
     // CO rotational lines, with the constant velocity gradient NCR_dvdr and
@@ -1416,7 +1417,7 @@ class NCRNetwork {
   }
 
   /*!
-   * \brief The internal energy equation, Tigress's EvaluateThermal for the
+   * \brief The internal energy equation, Tigris's EvaluateThermal for the
    * default options and h2_diss_bg_flag = true, converted to code units
    *
    * \details Below temp_hot1: hydrogen, H2 and "other" cooling, and CR, PE
@@ -1451,7 +1452,7 @@ class NCRNetwork {
     Real cool_other = 0.0;
 
     // HI: Lyman alpha and collisional ionization. Collisional ionization
-    // cooling always uses the exact k_coll, as Tigress does
+    // cooling always uses the exact k_coll, as Tigris does
     if (T > kTempHI_) {
       cool_hyd += CoolingLya_(xe, xHI, n_H, T, lnT);
       cool_hyd += kEvRatio_ *
@@ -1461,7 +1462,7 @@ class NCRNetwork {
     cool_hyd += CoolingHII_(xe, xH_plus, n_H, T, lnT, alpha_B);
     if (T < settings_.temp_hot1) {
       // H2 rovibrational lines and collisional dissociation, 4.48 eV per
-      // dissociation, gated as Tigress. xH2 is floored, so Tigress's xH2 > 0
+      // dissociation, gated as Tigris. xH2 is floored, so Tigris's xH2 > 0
       // test is always true
       cool_hyd += Thermo::CoolingH2M21(xH2, xHI, n_H, T) +
                   4.48 * kEv_ * xH2 * xi_coll_H2;
