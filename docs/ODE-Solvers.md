@@ -112,7 +112,7 @@ The semi-implicit solver additionally needs, in the ODE system class:
 - `CDRates(y, ghosts)`, the creation and destruction rates, used as `f(k) = creation(k) - y(k) * destruction(k)`.
 - `Edot(y, ghosts)`, the internal energy equation.
 
-Optionally, a network sets `static constexpr bool custom_species_update = true` and provides `template <int K> void UpdateSpecies(y, y_n, ghosts, h)`, which then replaces the update of every species `K` in `UpdateOrder`. A network uses it to evaluate only one species' rates per update, to write a species in a more stable form, or to update several species together (those then appear once in `UpdateOrder`). The H2 network uses it to set H from hydrogen conservation; GOW17 uses it to write the ions created from neutral reservoirs implicitly and to solve CO and HCO+ together.
+Optionally, a network sets `static constexpr bool custom_species_update = true` and provides `template <int K> void UpdateSpecies(y, y_n, ghosts, h)`, which then replaces the update of every species `K` in `UpdateOrder`. A network uses it to evaluate only one species' rates per update, to write a species in a more stable form, or to update several species together (those then appear once in `UpdateOrder`). The H2 network uses it to set H from hydrogen conservation; GOW17 uses it to write the ions created from neutral reservoirs implicitly and to solve CO and HCO+ together; NCR uses it to solve H2 and H+ together, which share the HI they form from.
 
 ### Code Example
 

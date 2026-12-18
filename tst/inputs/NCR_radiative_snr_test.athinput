@@ -1,0 +1,113 @@
+# AthenaXXX input file for the NCR radiative supernova remnant regression test, used by
+# test_suite/chemistry/test_NCR_*.py: the setup of
+# inputs/chemistry/NCR_radiative_snr.athinput
+# at a quarter of the resolution (4 pc cells), run to t = 0.05 (49 kyr), past shell
+# formation, in 21 cycles: a few seconds on one CPU core. Eight 8^3 MeshBlocks, one per
+# MPI rank.
+
+<comment>
+problem   = radiative supernova remnant with the NCR network, regression test
+reference = Kim & Ostriker 2015, ApJ 802, 99; Kim et al. 2023, ApJS 264, 10
+
+<job>
+basename  = NCR_radiative_snr  # problem ID: basename of output filenames
+
+<mesh>
+nghost    = 2         # Number of ghost cells
+nx1       = 16        # Number of zones in X1-direction
+x1min     = -32.0     # minimum value of X1, in pc
+x1max     = 32.0      # maximum value of X1, in pc
+ix1_bc    = periodic  # Inner-X1 boundary condition flag
+ox1_bc    = periodic  # Outer-X1 boundary condition flag
+
+nx2       = 16        # Number of zones in X2-direction
+x2min     = -32.0     # minimum value of X2, in pc
+x2max     = 32.0      # maximum value of X2, in pc
+ix2_bc    = periodic  # Inner-X2 boundary condition flag
+ox2_bc    = periodic  # Outer-X2 boundary condition flag
+
+nx3       = 16        # Number of zones in X3-direction
+x3min     = -32.0     # minimum value of X3, in pc
+x3max     = 32.0      # maximum value of X3, in pc
+ix3_bc    = periodic  # Inner-X3 boundary condition flag
+ox3_bc    = periodic  # Outer-X3 boundary condition flag
+
+<meshblock>
+nx1       = 8         # Number of cells in each MeshBlock, X1-dir
+nx2       = 8         # Number of cells in each MeshBlock, X2-dir
+nx3       = 8         # Number of cells in each MeshBlock, X3-dir
+
+<time>
+evolution  = dynamic  # dynamic/kinematic/static
+integrator = rk2      # time integration algorithm
+cfl_number = 0.3      # The Courant, Friedrichs, & Lewy (CFL) Number
+nlim       = -1       # cycle limit
+tlim       = 0.05     # time limit, in code units of ~0.978 Myr
+ndiag      = 10       # cycles between diagnostic output
+
+<hydro>
+eos         = ideal             # EOS type
+reconstruct = plm               # spatial reconstruction method
+rsolver     = hllc              # Riemann-solver to be used
+gamma       = 1.666666666666667 # gamma = C_p/C_v
+nscalars    = 0                 # number of passive scalars in hydro
+tfloor      = 0.0825            # P/rho floor, T/mu = 10 K as in Tigris with <cooling>
+
+<units>
+# Athena++'s ISM units
+length_cgs  = 3.08567758e+18          # length is 1 pc
+mass_cgs    = 6.882615081124725e+31   # density is 1.4 m_H cm^-3
+time_cgs    = 3.08567758e+13          # time is 1 pc / (km/s)
+mu          = 1.27                    # mean molecular weight
+
+<chemistry>
+network              = NCR           # Chemistry network to be used
+ode_solver           = semi_implicit # ODE solver to be used
+radiation_integrator = constant      # radiation integrator
+radiation_G0         = 1.0           # Radiation field relative to Draine (1978)
+radiation_CR         = 2e-16         # Cosmic-ray ionization rate per H
+
+# chemistry network parameters:
+NCR_Z_g           = 1.0      # gas metallicity
+NCR_Z_d           = 1.0      # dust metallicity
+NCR_xC            = 1.6e-4   # C atom per H, this is the Z=1 value
+NCR_xO            = 3.2e-4   # O atom per H, this is the Z=1 value
+NCR_temp_hot0     = 2e4      # T above which the CIE cooling and x_e blend in, K
+NCR_temp_hot1     = 3.5e4    # T above which H2 and the cold-gas terms are off, K
+NCR_temp_mu_floor = 2.0      # T/mu at or below which net cooling is off, K
+NCR_interp_mode   = 1        # 0=exact, 1=log-log, 2=NQT2, 3=NQT1
+NCR_chem_only     = false    # hold T fixed
+
+<problem>
+pgen_name = NCR_radiative_snr # problem generator name
+user_hist = true     # write the SNR history
+rho_0     = 1.0      # ambient n_H in cm^-3
+pgas_0    = 3000     # ambient P/k_B in K cm^-3
+init_H2   = 0.0      # ambient x_H2
+init_H+   = 0.01     # ambient x_H+
+E_SN      = 1.0      # supernova energy in 1e51 erg
+M_ej      = 10.0     # ejecta mass in Msun
+amp_den   = 0.0      # relative rms density perturbation, nonzero to turn on
+turb_flag = 0        # 1 for decaying turbulence
+v3d       = 5.0      # rms turbulent velocity in km/s, if turb_flag = 1
+
+# subcell supernova injection, as Tigris's <feedback> block
+rfb_res   = 3.0      # radius of the injection region, in grid cells
+N_sc      = 3        # number of subcells per grid cell along each axis
+fb_op     = 0        # kinetic fraction: 0 r/rmax, 1 none (thermal), 2 all (kinetic)
+
+# random density and velocity fields, as Tigris's <perturbation> block
+nlow      = 2        # lowest |n| of the random density and velocity fields
+nhigh     = 8        # highest |n|
+expo      = 2        # power-law exponent of the spectrum
+rseed     = 1        # random seed
+
+<output1>
+file_type   = hst      # History data dump, the hydro and the SNR (user) history
+dt          = 2.5e-3   # time increment between outputs
+data_format = %24.16e  # full precision for the comparison
+
+<output2>
+file_type = bin      # Binary data dump, the initial and final states
+variable  = hydro_w  # variables to be output
+dt        = 0.05     # time increment between outputs
