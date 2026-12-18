@@ -1,7 +1,7 @@
 """
-Test for chemistry using the NCR network: the thermal/chemical equilibrium test. A
-smoke subset (log-log interpolation, Z = 1) of the GPU tests on several MeshBlocks and
-MPI ranks, see test_NCR_gpu.py.
+Tests for chemistry using the NCR network on several MeshBlocks and MPI ranks: the
+thermal/chemical equilibrium test, a smoke subset (log-log interpolation, Z = 1) of
+the GPU tests, and the radiative supernova remnant, see test_NCR_gpu.py.
 """
 
 # Modules
@@ -23,3 +23,9 @@ def test_ncr_equilibrium_mpicpu(ode_solver, iprob):
 def test_ncr_transient_mpicpu(start, ode_solver):
     """MPI-CPU Test of the NCR time evolution against a high-accuracy solution."""
     ncr_tests.run_ncr_transient(start, ode_solver, mpi=True)
+
+
+@pytest.mark.parametrize("ode_solver", ncr_tests.ode_solvers)
+def test_ncr_radiative_snr_mpicpu(ode_solver):
+    """MPI-CPU Test for the NCR radiative supernova remnant, see test_NCR_gpu.py."""
+    ncr_tests.run_ncr_radiative_snr(ode_solver, mpi=True)

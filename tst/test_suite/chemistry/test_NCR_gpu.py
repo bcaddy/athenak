@@ -1,5 +1,5 @@
 """
-Test for chemistry using the NCR network: the thermal/chemical equilibrium test of
+Tests for chemistry using the NCR network: the thermal/chemical equilibrium test of
 Section 7.1 in Kim et al. 2023, ApJS 264, 10. Port of Tigris's NCR regression test
 tst/regression/scripts/tests/photchem/equil.py, run for every interpolation mode
 (<chemistry>/NCR_interp_mode) and metallicity (Z_g = Z_d = Z) that it runs.
@@ -50,12 +50,47 @@ The reference data, test_suite/chemistry/data/ncr_equilibrium.npz, is in physica
     chemistry/kokkos_BDF_rtol=1e-9 and kokkos_BDF_atol=1e-12, converted as load_output
     does, keys transient_{cold, hot}_{nH, pok, xH2, xHII}. It is within 1.4e-5 of the
     same run at rtol = 1e-8
+
+The radiative supernova remnant test, pgen NCR_radiative_snr with
+inputs/NCR_radiative_snr_test.athinput: a 10 M_sun, 1e51 erg supernova is injected at
+t = 0 into gas at n_H = 1 cm^-3 and P/k_B = 3000 K cm^-3 on a 16^3 grid of 4 pc cells,
+and evolved with each ODE solver through shell formation to t = 0.05 (49 kyr), in 21
+cycles.
+- t = 0, exact checks that need no reference data:
+  - the injection: the mass and energy added to the ambient gas are M_ej and E_SN.
+  - the random fields, in a separate zero-cycle run with no supernova
+    (E_SN = M_ej = 0), amp_den = 0.1, and decaying turbulence with v3d = 5 km/s.
+    nhigh = 4 keeps every mode below the grid's Nyquist wavenumber, so the modes are
+    exactly orthogonal on the grid: the mean of n_H is rho_0, its standard deviation
+    is amp_den rho_0, the volume rms of |v| is v3d, and the internal energy is the
+    ambient value everywhere.
+- t = 0.05: every cell of every field of every MeshBlock, and every entry (column at
+  each output time) of the SNR history (*.user.hst), are compared with the fiducial
+  data test_suite/chemistry/data/ncr_radiative_snr_kokkos_BDF_high_accuracy.npz. Keys:
+  time, cycle, mb_logical, one (MeshBlock, k, j, i) array per output variable, and
+  user_hst, the history's rows.
+
+The radiative supernova remnant history test: the same input at 1 pc resolution, a
+64^3 grid in eight 32^3 MeshBlocks, set on the command line, to t = 0.05 in ~180
+cycles. Every entry of the hydro and SNR histories (*.hydro.hst, *.user.hst) is
+compared with the fiducial data test_suite/chemistry/data/
+ncr_radiative_snr_64_history_kokkos_BDF_high_accuracy.npz, keys hydro_hst and
+user_hst. It is too slow for CPUs, so it runs only on GPU.
+
+Both solvers, at their default settings, are compared with the same fiducial data. It
+is this AthenaK's kokkos_BDF at kokkos_BDF_rtol = 1e-8 and kokkos_BDF_atol = 1e-12, set
+in a copy of the input file, run on an H100 GPU; rtol = 1e-6 is within 3e-5 of it. Each
+entry may differ from the fiducial by snr_tol times the largest absolute value of its
+field or history column (the net momenta, which are round-off around zero as the
+problem is symmetric, by the momentum scale sqrt(2 M E_kin)). The history's dt column
+is not compared, as each solver takes its own steps.
 """
 
 # Modules
 import pytest
 import test_suite.testutils as testutils
 import athena_read
+import bin_convert
 import pathlib
 import numpy as np
 
@@ -72,6 +107,8 @@ mu_H = 1.4  # <chemistry>/mu_H default
 gamma = 1.666666666666667
 x_He = 0.1  # NCRNetwork::xHe
 temp_hot1 = 3.5e4  # <chemistry>/NCR_temp_hot1
+energy_cgs = pressure_cgs * length_cgs**3
+msun_cgs = 1.98841586e33  # units::Units::msun_cgs
 
 ode_solvers = ["kokkos_BDF", "semi_implicit"]
 
@@ -291,6 +328,204 @@ def run_ncr_transient(start, ode_solver, mpi=False):
         testutils.cleanup()
 
 
+# ---------------------------------------------------------------------------------------
+# The radiative supernova remnant
+snr_input_file = "inputs/NCR_radiative_snr_test.athinput"
+snr_basename = "NCR_radiative_snr"
+
+# The input file's <problem> values
+snr_n_H, snr_pok = 1.0, 3000.0
+snr_M_ej, snr_E_SN = 10.0, 1.0  # Msun, 1e51 erg
+snr_amp_den, snr_v3d = 0.1, 5.0  # for the random fields run
+snr_rho_amb = snr_n_H * mu_H * hydrogen_mass_cgs / density_cgs
+snr_e_amb = snr_pok * k_boltzmann_cgs / ((gamma - 1.0) * pressure_cgs)
+
+# The binary dumps are single precision, so the exact checks hold to ~1e-7.
+snr_exact_rtol = 1e-5
+
+# Largest |test - fiducial| / max|fiducial| of any field or history column, per grid and
+# solver: about twice the error measured at each solver's default settings (16^3:
+# kokkos_BDF 3.7e-3, semi_implicit 0.20; 64^3: 4.1e-3 and 0.041). The semi-implicit
+# solver has no error control; its ~1% errors in the temperature are amplified in the
+# shell quantities, as cells cross the 2e4 K cut between hot and shell gas.
+snr_tol = {
+    16: {"kokkos_BDF": 1e-2, "semi_implicit": 0.4},
+    64: {"kokkos_BDF": 1e-2, "semi_implicit": 0.1},
+}
+snr_data_dir = "../../test_suite/chemistry/data"
+
+
+def snr_clean_history():
+    """Remove the SNR history files: AthenaK appends to existing ones."""
+    for suffix in ("hydro", "user"):
+        pathlib.Path(f"{snr_basename}.{suffix}.hst").unlink(missing_ok=True)
+
+
+def load_binary_fields(filename):
+    """Read a binary dump: the header and one (MeshBlock, k, j, i) array per field."""
+    data = bin_convert.read_binary(filename)
+    fields = {key: np.stack(data["mb_data"][key]).astype(np.float64)
+              for key in data["var_names"]}
+    return data, fields
+
+
+def cell_volume(data):
+    """Volume of a cell of the uniform mesh, in code units."""
+    return ((data["x1max"] - data["x1min"]) / data["Nx1"]
+            * (data["x2max"] - data["x2min"]) / data["Nx2"]
+            * (data["x3max"] - data["x3min"]) / data["Nx3"])
+
+
+def assert_scalar_rel_close(name, test, ref, rtol):
+    """assert_rel_close for a single value."""
+    assert_rel_close(name, np.atleast_1d(test), np.atleast_1d(ref), rtol)
+
+
+def check_snr_injection(filename):
+    """The t = 0 state is the ambient gas plus exactly M_ej and E_SN."""
+    data, f = load_binary_fields(filename)
+    dvol = cell_volume(data)
+    kinetic = 0.5 * f["dens"] * (f["velx"] ** 2 + f["vely"] ** 2 + f["velz"] ** 2)
+    added_mass = (f["dens"] - snr_rho_amb).sum() * dvol
+    added_energy = (f["eint"] + kinetic - snr_e_amb).sum() * dvol
+    assert_scalar_rel_close("The injected mass", added_mass,
+                            snr_M_ej * msun_cgs / mass_cgs, snr_exact_rtol)
+    assert_scalar_rel_close("The injected energy", added_energy,
+                            snr_E_SN * 1e51 / energy_cgs, snr_exact_rtol)
+    # The first cell of the first MeshBlock is a corner of the box, far from the SN
+    assert_scalar_rel_close("The ambient density", f["dens"][0, 0, 0, 0], snr_rho_amb,
+                            snr_exact_rtol)
+    assert_scalar_rel_close("The ambient internal energy", f["eint"][0, 0, 0, 0],
+                            snr_e_amb, snr_exact_rtol)
+
+
+def check_snr_random_fields(filename):
+    """The random fields' exact statistics, with no supernova."""
+    _, f = load_binary_fields(filename)
+    rho = f["dens"]
+    v_rms = np.sqrt(np.mean(f["velx"] ** 2 + f["vely"] ** 2 + f["velz"] ** 2))
+    assert_scalar_rel_close("The mean density", rho.mean(), snr_rho_amb, snr_exact_rtol)
+    assert_scalar_rel_close("The density standard deviation", rho.std(),
+                            snr_amp_den * snr_rho_amb, snr_exact_rtol)
+    assert_scalar_rel_close("The rms velocity", v_rms, snr_v3d, snr_exact_rtol)
+    assert np.allclose(f["eint"], snr_e_amb, rtol=snr_exact_rtol, atol=0.0), (
+        "The random fields changed the internal energy."
+    )
+
+
+def read_history(path):
+    """The column names and the rows of the history file at path."""
+    with open(path) as f:
+        f.readline()
+        names = [s.split("=", 1)[1] for s in f.readline().lstrip("#").split()]
+    return names, np.loadtxt(path, ndmin=2)
+
+
+def assert_snr_close(name, test, ref, tol, scale=None):
+    """Every entry of test is within tol * scale of ref; scale defaults to max|ref|."""
+    assert test.shape == ref.shape, f"{name} has the wrong shape."
+    scale = np.max(np.abs(ref)) if scale is None else scale
+    err = np.max(np.abs(test - ref)) / scale
+    assert err <= tol, (
+        f"{name} differs from the fiducial data by {err:.3e} of its largest value, "
+        f"more than {tol:g}."
+    )
+
+
+def assert_history_close(name, path, ref_hst, tol):
+    """Every entry of the history file at path, except dt, is within tol of ref_hst,
+    relative to its column's largest value. The net momenta (*-mom), round-off around
+    zero for this symmetric problem, are relative to sqrt(2 M E_kin) instead."""
+    names, hst = read_history(path)
+    assert hst.shape == ref_hst.shape, f"{name} has the wrong number of rows or columns."
+    p_scale = None
+    if "mass" in names:
+        kinetic = sum(ref_hst[:, names.index(f"{d}-KE")] for d in "123")
+        p_scale = np.sqrt(2.0 * np.max(ref_hst[:, names.index("mass")])
+                          * np.max(kinetic))
+    for col, col_name in enumerate(names):
+        if col_name == "dt":
+            continue
+        scale = p_scale if col_name.endswith("-mom") else None
+        assert_snr_close(f"Column {col + 1} ({col_name}) of {name}", hst[:, col],
+                         ref_hst[:, col], tol, scale)
+
+
+def check_snr_regression(filename, reference, tol):
+    """Every field of every MeshBlock and the SNR history match the fiducial data."""
+    data, f = load_binary_fields(filename)
+    assert data["time"] == reference["time"], (
+        f"Final time was not correct. Expected {reference['time']}, got {data['time']}"
+    )
+    assert np.array_equal(data["mb_logical"], reference["mb_logical"]), (
+        "The mesh does not match: the MeshBlocks differ."
+    )
+    for key, test_arr in f.items():
+        assert_snr_close(f"The {key} dataset", test_arr, reference[key], tol)
+    assert_history_close("the SNR history", f"{snr_basename}.user.hst",
+                         reference["user_hst"], tol)
+
+
+def run_ncr_radiative_snr(ode_solver, mpi=False):
+    """Run the radiative SNR test with ode_solver. With MPI it uses 8 ranks, one per
+    MeshBlock."""
+    testutils.skip_if_no_kokkos_kernels(ode_solver)
+    RUN = testutils.mpi_run if mpi else testutils.run
+    run_kwargs = {"threads": 8} if mpi else {}
+    try:
+        snr_clean_history()
+        solver_flag = f"chemistry/ode_solver={ode_solver}"
+        assert RUN(snr_input_file, [solver_flag], **run_kwargs), (
+            "NCR radiative SNR test run failed."
+        )
+        check_snr_injection(f"bin/{snr_basename}.hydro_w.00000.bin")
+        fiducial = f"{snr_data_dir}/ncr_radiative_snr_kokkos_BDF_high_accuracy.npz"
+        with np.load(fiducial) as reference:
+            check_snr_regression(f"bin/{snr_basename}.hydro_w.00001.bin",
+                                 dict(reference), snr_tol[16][ode_solver])
+
+        snr_clean_history()
+        assert RUN(
+            snr_input_file,
+            [solver_flag, "time/nlim=0", "problem/E_SN=0", "problem/M_ej=0",
+             f"problem/amp_den={snr_amp_den}", "problem/turb_flag=1",
+             f"problem/v3d={snr_v3d}", "problem/nhigh=4"],
+            **run_kwargs,
+        ), "NCR radiative SNR random fields run failed."
+        check_snr_random_fields(f"bin/{snr_basename}.hydro_w.00000.bin")
+    finally:
+        snr_clean_history()
+        testutils.cleanup()
+
+
+# The history test's grid: 1 pc cells, eight 32^3 MeshBlocks
+snr_64_args = ["mesh/nx1=64", "mesh/nx2=64", "mesh/nx3=64",
+               "meshblock/nx1=32", "meshblock/nx2=32", "meshblock/nx3=32"]
+
+
+def run_ncr_radiative_snr_history(ode_solver):
+    """Run the radiative SNR on a 64^3 grid with ode_solver and compare its histories
+    with the fiducial data. GPU only."""
+    testutils.skip_if_no_kokkos_kernels(ode_solver)
+    try:
+        snr_clean_history()
+        assert testutils.run(snr_input_file,
+                             [f"chemistry/ode_solver={ode_solver}"] + snr_64_args), (
+            "NCR radiative SNR 64^3 run failed."
+        )
+        fiducial = (f"{snr_data_dir}/"
+                    "ncr_radiative_snr_64_history_kokkos_BDF_high_accuracy.npz")
+        tol = snr_tol[64][ode_solver]
+        with np.load(fiducial) as reference:
+            for kind in ("hydro", "user"):
+                assert_history_close(f"the {kind} history",
+                                     f"{snr_basename}.{kind}.hst",
+                                     reference[f"{kind}_hst"], tol)
+    finally:
+        snr_clean_history()
+        testutils.cleanup()
+
+
 @pytest.mark.parametrize("ode_solver", ode_solvers)
 @pytest.mark.parametrize("start", transient_cases.keys())
 def test_ncr_transient_gpu(start, ode_solver):
@@ -305,3 +540,15 @@ def test_ncr_transient_gpu(start, ode_solver):
 def test_ncr_equilibrium_gpu(ode_solver, iprob, interp_mode, z):
     """GPU Test for the NCR equilibrium test problem."""
     run_ncr_equilibrium(iprob, interp_mode, z, ode_solver)
+
+
+@pytest.mark.parametrize("ode_solver", ode_solvers)
+def test_ncr_radiative_snr_gpu(ode_solver):
+    """GPU Test for the NCR radiative supernova remnant."""
+    run_ncr_radiative_snr(ode_solver)
+
+
+@pytest.mark.parametrize("ode_solver", ode_solvers)
+def test_ncr_radiative_snr_history_gpu(ode_solver):
+    """GPU Test of the NCR radiative supernova remnant's history on a 64^3 grid."""
+    run_ncr_radiative_snr_history(ode_solver)
