@@ -31,12 +31,13 @@ namespace interpolation {
  * \param len The size of xarr
  * \param xarr The array to find the interpolation index in
  * \param x The value to interpolate around
- * \return int The index of the xarr with the first instance where x > xarr[i]
+ * \return int The index i of the interval [xarr[i], xarr[i+1]] that holds x,
+ * clamped to [0, len - 2]
  */
 KOKKOS_INLINE_FUNCTION size_t LinearInterpIndex(const size_t len,
                                                 const Real xarr[],
                                                 const Real x) {
-  if (x < xarr[0]) {
+  if (x <= xarr[0]) {
     return 0;
   } else if (x > xarr[len - 1]) {
     return len - 2;
@@ -52,7 +53,7 @@ KOKKOS_INLINE_FUNCTION size_t LinearInterpIndex(const size_t len,
 template <std::size_t N>
 KOKKOS_INLINE_FUNCTION size_t LinearInterpIndex(
     const size_t len, const Kokkos::Array<Real, N> xarr, const Real x) {
-  if (x < xarr[0]) {
+  if (x <= xarr[0]) {
     return 0;
   } else if (x > xarr[len - 1]) {
     return len - 2;
